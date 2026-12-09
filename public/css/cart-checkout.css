@@ -78,3 +78,74 @@
         display: none;
     }
 }
+
+/* --- CHECKOUT SUMMARY & PAYMENT RADIO --- */
+.checkout-alert {
+    margin-top: 16px;
+    padding: 12px 16px;
+    border-radius: 6px;
+    font-size: 14px;
+}
+
+.checkout-alert.error {
+    background: #fdecea;
+    border: 1px solid #f5c2c7;
+    color: #b02a37;
+}
+
+.checkout-alert.success {
+    background: #e8f5e9;
+    border: 1px solid #badbcc;
+    color: #146c43;
+}
+
+.checkout-summary-box {
+    margin: 15px 0 20px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid #e5e5e5;
+}
+
+.checkout-summary-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 8px;
+    font-size: 13px;
+}
+
+.checkout-summary-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed #ccc;
+    font-size: 15px;
+}
+
+.payment-methods-box {
+    margin-top: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.payment-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+.payment-option input[type="radio"] {
+    width: auto;
+    height: auto;
+    margin: 0;
+    accent-color: #ff523b;
+}

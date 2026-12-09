@@ -5,6 +5,7 @@ namespace App\Repositories;
 use App\Models\Product;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use App\Exceptions\InsufficientException;
 
 /**
  * Truy vấn nhóm bảng products, product_variants, product_images. Dùng các scope trong Model Product.
@@ -153,6 +154,25 @@ class ProductRepository
     public function deductStock(int $variantId, int $qty): void
     {
         // TODO: không đủ -> throw InsufficientException
+        $variant = \App\Models\ProductVariant::query()
+            ->with('product')
+            ->whereKey($variantId)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $variant || ! $variant->product || ! $variant->product->is_active) {
+            throw new InsufficientException('Một sản phẩm trong giỏ hàng hiện không còn kinh doanh.');
+        }
+
+        if ($variant->stock_quantity < $qty) {
+            $name = $variant->product->name;
+            $sizeText = $variant->size !== 'Mặc định' ? " (Size {$variant->size})" : '';
+            throw new InsufficientException(
+                "Sản phẩm \"{$name}\"{$sizeText} chỉ còn {$variant->stock_quantity} sản phẩm trong kho."
+            );
+        }
+
+        $variant->decrement('stock_quantity', $qty);
     }
 
     /**
@@ -161,6 +181,9 @@ class ProductRepository
     public function restoreStock(int $variantId, int $qty): void
     {
         // TODO: increment('stock_quantity', $qty)
+        \App\Models\ProductVariant::query()
+            ->whereKey($variantId)
+            ->increment('stock_quantity', $qty);
     }
 
     /**

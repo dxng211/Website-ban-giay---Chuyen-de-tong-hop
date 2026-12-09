@@ -35,4 +35,16 @@ return [
         ],
     ],
 
+    'gemini' => [
+        'key' => env('GEMINI_API_KEY'),
+        'model' => env('GEMINI_MODEL', 'gemini-2.5-flash'),
+    ],
+
+    'vietqr' => [
+        'bank_id' => env('VIETQR_BANK_ID') ?: '970436',
+        'account_no' => env('VIETQR_ACCOUNT_NO') ?: '0000123456789',
+        'account_name' => env('VIETQR_ACCOUNT_NAME') ?: 'HUCE STORE',
+        'template' => env('VIETQR_TEMPLATE') ?: 'compact2',
+    ],
+
 ];

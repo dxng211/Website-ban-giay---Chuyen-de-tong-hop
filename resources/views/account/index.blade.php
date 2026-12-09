@@ -88,12 +88,14 @@
                                 @endforeach
                             </td>
                             <td>{{ $paymentValue === 'bank_transfer' ? 'Chuyển khoản' : 'COD' }}</td>
-                            <td class="order-status">{{ $statusValue }}</td>
+                            <td class="order-status">
+                                {{ is_object($order->order_status) ? $order->order_status->label() : $statusValue }}
+                            </td>
                             <td>
                                 {{ number_format((float) $order->total_amount, 0, ',', '.') }}₫
                                 @if($statusValue === 'pending')
                                     <br>
-                                    <form action="{{ route('orders.cancel', $order->id) }}" method="POST" style="display:inline;">
+                                    <form action="{{ route('orders.cancel', $order->id) }}" method="POST" style="display:inline;" onsubmit="return confirm('Bạn chắc chắn muốn hủy đơn hàng {{ $order->order_code }}?');">
                                         @csrf
                                         <button type="submit" style="background:none;border:none;padding:0;color:#ff523b;font-size:12px;cursor:pointer;text-decoration:underline;">Hủy đơn</button>
                                     </form>

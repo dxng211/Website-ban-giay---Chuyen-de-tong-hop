@@ -6,6 +6,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use App\Models\OrderItem;
 
 /**
  * Truy vấn nhóm bảng orders, order_items. Cập nhật qua Model (không dùng DB::table) để Observer chạy.
@@ -18,6 +19,7 @@ class OrderRepository
     public function saveOrder(array $data): Order
     {
         // TODO: Order::create($data)
+        return Order::query()->create($data);
     }
 
     /**
@@ -26,6 +28,17 @@ class OrderRepository
     public function saveOrderItems(int $orderId, array $items): void
     {
         // TODO: viết truy vấn
+        foreach ($items as $item) {
+            OrderItem::query()->create([
+                'order_id' => $orderId,
+                'product_variant_id' => $item['product_variant_id'],
+                'product_name_snapshot' => $item['product_name_snapshot'],
+                'size_snapshot' => $item['size_snapshot'],
+                'unit_price_snapshot' => $item['unit_price_snapshot'],
+                'quantity' => $item['quantity'],
+                'subtotal' => $item['subtotal'],
+            ]);
+        }
     }
 
     /**
@@ -34,6 +47,9 @@ class OrderRepository
     public function findById(int $id): ?Order
     {
         // TODO: Order::with('items')->find($id)
+        return Order::query()
+            ->with(['items.variant.product', 'user'])
+            ->find($id);
     }
 
     /**
@@ -42,6 +58,10 @@ class OrderRepository
     public function updateStatus(int $id, OrderStatus $status): Order
     {
         // TODO: viết truy vấn
+        $order = Order::query()->findOrFail($id);
+        $order->update(['order_status' => $status]);
+
+        return $order->fresh(['items', 'user']);
     }
 
     /**
@@ -50,6 +70,10 @@ class OrderRepository
     public function updatePaymentStatus(int $id, PaymentStatus $status): Order
     {
         // TODO: viết truy vấn
+        $order = Order::query()->findOrFail($id);
+        $order->update(['payment_status' => $status]);
+
+        return $order->fresh(['items', 'user']);
     }
 
     /**
@@ -77,6 +101,29 @@ class OrderRepository
     public function list(?int $userId, array $filters = []): LengthAwarePaginator
     {
         // TODO: viết truy vấn
+        $query = Order::query()
+            ->with(['items', 'user'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
+
+        if ($userId !== null) {
+            $query->where('user_id', $userId);
+        }
+
+        if (! empty($filters['status'])) {
+            $query->where('order_status', $filters['status']);
+        }
+
+        if (! empty($filters['keyword'])) {
+            $kw = trim((string) $filters['keyword']);
+            $query->where(function ($q) use ($kw) {
+                $q->where('order_code', 'like', "%{$kw}%")
+                  ->orWhere('recipient_name', 'like', "%{$kw}%")
+                  ->orWhere('recipient_phone', 'like', "%{$kw}%");
+            });
+        }
+
+        return $query->paginate((int) ($filters['per_page'] ?? 15))->withQueryString();
     }
 
     /**
@@ -85,6 +132,9 @@ class OrderRepository
     public function sumRevenue(): int
     {
         // TODO: viết truy vấn
+        return (int) Order::query()
+            ->where('order_status', OrderStatus::Completed)
+            ->sum('total_amount');
     }
 
     /**
@@ -93,5 +143,6 @@ class OrderRepository
     public function countOrder(): int
     {
         // TODO: viết truy vấn
+        return Order::query()->count();
     }
 }

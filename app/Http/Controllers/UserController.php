@@ -9,12 +9,14 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Services\OrderService;
 
 class UserController extends Controller
 {
     //
     public function __construct(
         private readonly UserService $userService,
+        private readonly OrderService $orderService
     ) {}
 
     /**
@@ -23,14 +25,9 @@ class UserController extends Controller
     public function getById(Request $request): View
     {
         $user = Auth::user();
-        $orders = collect();
-
-        if ($user) {
-            $orders = $user->orders()
-                ->with('items')
-                ->orderByDesc('created_at')
-                ->get();
-        }
+        $orders = $user
+            ? $this->orderService->list($user)
+            : collect();
 
         return view('account.index', [
             'user' => $user,
