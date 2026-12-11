@@ -17,13 +17,17 @@
         @include('products.partials._related')
     </div>
 
-    @include('chatbot.partials._widget', [
-        'mode' => 'size',
-        'productId' => $product->id,
-        'greeting' => 'Bạn đang xem sản phẩm <strong>' . e($product->name) . '</strong>, có cần tôi giúp gì không?',
-    ])
+    @if($product->category?->size_chart_key)
+        @include('chatbot.partials._widget', [
+            'mode' => 'size',
+            'product' => $product,
+        ])
+    @endif
 @endsection
 
 @push('scripts')
     <script src="{{ asset('js/product-detail.js') }}"></script>
+    @if($product->category?->size_chart_key)
+        <script src="{{ asset('js/chatbot.js') }}"></script>
+    @endif
 @endpush

@@ -134,9 +134,38 @@ class ProductRepository
     /**
      * Ứng viên cho Chatbot (Seq02): đúng size, trong khoảng giá (theo giá bán thực tế), còn hàng, bán chạy trước, tối đa $limit mẫu.
      */
-    public function getProductsBySizeAndPrice(string $size, ?int $priceMin, ?int $priceMax, int $limit = 10): Collection
+    public function getProductsBySizeAndPrice(string $size, ?int $priceMin, ?int $priceMax, int $limit = 10, ?string $gender = null): Collection
     {
         // TODO: Product::active()->inGroup(Shoe)->hasSizeInStock($size) + lọc giá + orderByDesc('sold_count')->limit($limit)
+        $query = Product::query()
+            ->where('is_active', true)
+            ->whereHas('category', fn ($q) => $q->where('group_type', 'shoe'))
+            ->whereHas('variants', function ($q) use ($size) {
+                $q->where('size', $size)
+                  ->where('stock_quantity', '>', 0);
+            })
+            ->with([
+                'images' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'),
+                'category',
+            ]);
+
+        if (! empty($gender)) {
+            $query->where('gender', $gender);
+        }
+
+        if ($priceMin !== null) {
+            $query->whereRaw('COALESCE(NULLIF(sale_price, 0), base_price) >= ?', [$priceMin]);
+        }
+
+        if ($priceMax !== null) {
+            $query->whereRaw('COALESCE(NULLIF(sale_price, 0), base_price) <= ?', [$priceMax]);
+        }
+
+        return $query
+            ->orderByDesc('sold_count')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
     }
 
     /**

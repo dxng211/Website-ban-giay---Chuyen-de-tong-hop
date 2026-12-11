@@ -30,13 +30,8 @@
             @endforeach
         </div>
     </div>
-@endsection
 
-@section('chatbot')
-    @include('chatbot.partials._widget', [
-        'mode' => 'recommend',
-        'greeting' => 'Hỏi AI tư vấn ngay!',
-    ])
+    @include('chatbot.partials._widget', ['mode' => 'recommend'])
 @endsection
 
 @push('scripts')

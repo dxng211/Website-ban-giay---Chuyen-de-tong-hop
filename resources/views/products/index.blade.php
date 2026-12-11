@@ -27,8 +27,9 @@
         @endif
     </div>
 
-    @includeIf('chatbot.partials._widget', [
-        'mode' => 'recommend',
-        'greeting' => 'Hỏi AI tư vấn ngay!',
-    ])
+    @include('chatbot.partials._widget', ['mode' => 'recommend'])
 @endsection
+
+@push('scripts')
+    <script src="{{ asset('js/chatbot.js') }}"></script>
+@endpush
