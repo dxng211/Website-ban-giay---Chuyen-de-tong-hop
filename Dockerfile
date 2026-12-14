@@ -28,9 +28,20 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY composer.json composer.lock ./
 RUN composer install --no-dev --no-interaction --prefer-dist --no-scripts
 
-COPY . .
+COPY app ./app
+COPY bootstrap ./bootstrap
+COPY config ./config
+COPY database ./database
+COPY docker ./docker
+COPY public ./public
+COPY resources ./resources
+COPY routes ./routes
+COPY storage ./storage
+COPY artisan ./artisan
+COPY .env.example ./.env
 
-RUN composer dump-autoload --optimize --no-dev \
+RUN rm -f bootstrap/cache/*.php \
+    && composer dump-autoload --optimize --no-dev \
     && sed -i 's/\r$//' /var/www/html/docker/start.sh \
     && chmod +x /var/www/html/docker/start.sh \
     && mkdir -p storage/app/public storage/framework/sessions storage/framework/views storage/framework/cache storage/logs \
