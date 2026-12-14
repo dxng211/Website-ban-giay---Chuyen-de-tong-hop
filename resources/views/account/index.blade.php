@@ -22,12 +22,19 @@
                     </p>
                 </div>
 
-                <form action="{{ route('logout') }}" method="POST" style="margin: 0;">
-                    @csrf
-                    <button type="submit" class="btn-logout-outline">
-                        <i class="fa fa-sign-out"></i> Đăng xuất
-                    </button>
-                </form>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    @if(auth()->user()->isAdmin())
+                        <a href="{{ route('admin.dashboard') }}" class="btn-logout-outline" style="border-color:#ff523b;color:#ff523b;text-decoration:none;">
+                            <i class="fa fa-tachometer"></i> Quay lại Dashboard
+                        </a>
+                    @endif
+                    <form action="{{ route('logout') }}" method="POST" style="margin: 0;">
+                        @csrf
+                        <button type="submit" class="btn-logout-outline">
+                            <i class="fa fa-sign-out"></i> Đăng xuất
+                        </button>
+                    </form>
+                </div>
             </div>
 
             <!-- 2 thẻ cân chiều cao: Thông tin cá nhân & Đổi mật khẩu -->

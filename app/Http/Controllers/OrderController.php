@@ -99,7 +99,10 @@ class OrderController extends Controller
      */
     public function list(Request $request): View
     {
-        $filters = $request->only(['status', 'keyword', 'q']);
+        $filters = array_merge(
+            $request->only(['status', 'keyword', 'q']),
+            ['per_page' => 10]
+        );
         $orders = $this->orderService->list(Auth::user(), $filters);
 
         return view('admin.orders.index', compact('orders', 'filters'));

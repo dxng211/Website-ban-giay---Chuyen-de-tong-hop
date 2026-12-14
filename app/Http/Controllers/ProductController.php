@@ -41,6 +41,7 @@ class ProductController extends Controller
             [
                 'group' => $group,
                 'scope' => $scope,
+                'per_page' => $scope === 'admin' ? 10 : 12,
             ]
         );
 

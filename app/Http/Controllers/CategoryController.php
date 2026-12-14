@@ -167,7 +167,7 @@ class CategoryController extends Controller
     public function listSizeCharts(): View
     {
         $groups = Schema::hasTable('size_chart_groups')
-            ? DB::table('size_chart_groups')->orderBy('chart_key')->get()
+            ? DB::table('size_chart_groups')->orderBy('chart_key')->paginate(10)->withQueryString()
             : collect();
 
         return view('admin.size-charts.index', compact('groups'));

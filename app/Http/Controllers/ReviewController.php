@@ -70,7 +70,7 @@ class ReviewController extends Controller
         $status = $filters['status'];
         $reviews = $this->reviewService->list(
             is_string($status) && $status !== '' ? ReviewStatus::tryFrom($status) : null,
-            15,
+            10,
             is_string($filters['rating']) && $filters['rating'] !== '' ? $filters['rating'] : null
         );
 

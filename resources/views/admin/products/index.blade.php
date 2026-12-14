@@ -13,8 +13,8 @@
 @endphp
 
 <div class="card">
-    <form method="GET" action="{{ route('admin.products.index') }}" class="bar">
-        <input type="text" name="keyword" value="{{ $currentKeyword }}" placeholder="Tìm theo tên / mã SKU...">
+    <form method="GET" action="{{ route('admin.products.index') }}" class="bar" id="productFilterForm">
+        <input type="text" name="keyword" id="productSearchInput" value="{{ $currentKeyword }}" placeholder="Tìm theo tên / mã SKU...">
 
         <select name="category_id" onchange="this.form.submit()">
             <option value="">Tất cả danh mục</option>
@@ -29,12 +29,6 @@
             <option value="" {{ $currentStatus === '' || $currentStatus === 'active' ? 'selected' : '' }}>Đang hiển thị</option>
             <option value="deleted" {{ in_array($currentStatus, ['deleted', 'hidden', 'inactive'], true) ? 'selected' : '' }}>Đã ẩn</option>
         </select>
-
-        <button type="submit" class="btn sm dark"><i class="fa fa-search"></i> Tìm</button>
-
-        @if ($currentKeyword !== '' || $currentCategory !== '' || $currentStatus !== '')
-            <a href="{{ route('admin.products.index') }}" class="btn sm gray">Bỏ lọc</a>
-        @endif
 
         <span class="sp"></span>
         <button type="button" class="btn" onclick="openForm()"><i class="fa fa-plus"></i> Thêm sản phẩm</button>
@@ -259,6 +253,28 @@
 
 @push('scripts')
 <script>
+    (function () {
+        const input = $('productSearchInput');
+        const form = $('productFilterForm');
+        if (!input || !form) return;
+
+        if (sessionStorage.getItem('admin_products_focus_search') === '1') {
+            sessionStorage.removeItem('admin_products_focus_search');
+            input.focus();
+            const len = input.value.length;
+            input.setSelectionRange(len, len);
+        }
+
+        let timer = null;
+        input.addEventListener('input', function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+                sessionStorage.setItem('admin_products_focus_search', '1');
+                form.submit();
+            }, 400);
+        });
+    })();
+
     const storeProductUrl = @json(route('admin.products.store'));
 
     function escAttr(v) {

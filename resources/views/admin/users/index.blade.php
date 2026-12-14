@@ -11,17 +11,13 @@
 @endphp
 
 <div class="card">
-    <form method="GET" action="{{ route('admin.users.index') }}" class="bar">
-        <input type="text" name="q" value="{{ $currentSearch }}" placeholder="Tìm theo tên / email...">
+    <form method="GET" action="{{ route('admin.users.index') }}" class="bar" id="userFilterForm">
+        <input type="text" name="q" id="userSearchInput" value="{{ $currentSearch }}" placeholder="Tìm theo tên / email...">
         <select name="status" onchange="this.form.submit()">
             <option value="" {{ $currentStatus === '' ? 'selected' : '' }}>Tất cả tài khoản</option>
             <option value="active" {{ $currentStatus === 'active' ? 'selected' : '' }}>Đang hoạt động</option>
             <option value="locked" {{ $currentStatus === 'locked' ? 'selected' : '' }}>Đã khóa</option>
         </select>
-        <button type="submit" class="btn sm dark"><i class="fa fa-search"></i> Tìm</button>
-        @if ($currentSearch !== '' || $currentStatus !== '')
-            <a href="{{ route('admin.users.index') }}" class="btn sm gray">Bỏ lọc</a>
-        @endif
     </form>
 
     <div class="wrap">
@@ -85,3 +81,29 @@
     @endif
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    (function () {
+        const input = $('userSearchInput');
+        const form = $('userFilterForm');
+        if (!input || !form) return;
+
+        if (sessionStorage.getItem('admin_users_focus_search') === '1') {
+            sessionStorage.removeItem('admin_users_focus_search');
+            input.focus();
+            const len = input.value.length;
+            input.setSelectionRange(len, len);
+        }
+
+        let timer = null;
+        input.addEventListener('input', function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+                sessionStorage.setItem('admin_users_focus_search', '1');
+                form.submit();
+            }, 400);
+        });
+    })();
+</script>
+@endpush
