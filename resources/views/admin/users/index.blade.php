@@ -59,7 +59,7 @@
                         @endif
                     </td>
                     <td>
-                        <form method="POST" action="{{ $actionUrl }}" class="inline-form" onsubmit="{{ ! $isLocked ? "return confirm('Khóa tài khoản này?');" : '' }}">
+                        <form method="POST" action="{{ $actionUrl }}" class="inline-form" @if(! $isLocked) onsubmit="return confirm('Khóa tài khoản này?');" @endif>
                             @csrf
                             @method('PATCH')
                             @if ($isLocked)
