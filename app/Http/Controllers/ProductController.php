@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ReviewStatus;
 use App\Http\Requests\ProductRequest;
 use App\Services\ProductService;
 use Illuminate\Contracts\View\View;
@@ -11,17 +12,15 @@ use Illuminate\Http\Request;
 
 class ProductController extends Controller
 {
-    //
     public function __construct(
         private readonly ProductService $productService,
     ) {}
 
     /**
-     * GET / (thêm mới: hàm chưa có trong Class Diagram)
+     * GET /
      */
     public function home(): View
     {
-        // TODO: lấy sản phẩm bán chạy và mới nhất từ $this->productService->getHomeData()
         $data = $this->productService->getHomeData();
 
         return view('home.index', $data);
@@ -33,14 +32,12 @@ class ProductController extends Controller
      */
     public function list(Request $request): View|JsonResponse
     {
-        // TODO: đọc bộ lọc từ query string: giá (asc/desc), giảm giá, giới tính, size, loại phụ kiện, trang
-        // TODO: gọi $this->productService->list($filters); AJAX -> JSON, thường -> view
         $scope = $request->route('scope');
         $group = $request->route('group')
             ?? ($scope === 'admin' ? null : ($request->routeIs('accessories.*') ? 'accessory' : 'shoe'));
 
         $filters = array_merge(
-            $request->only(['sort', 'gender', 'size', 'category', 'keyword', 'is_active']),
+            $request->only(['sort', 'gender', 'size', 'category', 'category_id', 'keyword', 'q', 'search', 'status', 'is_active']),
             [
                 'group' => $group,
                 'scope' => $scope,
@@ -54,7 +51,9 @@ class ProductController extends Controller
         }
 
         if ($scope === 'admin') {
-            return view('admin.products.index', compact('products', 'filters'));
+            $categories = $this->productService->getFormCategories();
+
+            return view('admin.products.index', compact('products', 'categories', 'filters'));
         }
 
         if ($group === 'accessory') {
@@ -73,10 +72,9 @@ class ProductController extends Controller
      */
     public function getById(int $id): View
     {
-        // TODO: gọi $this->productService->getById($id); không thấy -> NotFoundException (404)
         $product = $this->productService->getById($id);
 
-        $approvedReviewsQuery = $product->reviews()->where('status', \App\Enums\ReviewStatus::Approved);
+        $approvedReviewsQuery = $product->reviews()->where('status', ReviewStatus::Approved);
 
         $ratingCounts = [
             0 => (clone $approvedReviewsQuery)->count(),
@@ -89,7 +87,7 @@ class ProductController extends Controller
 
         $initialReviews = $product->reviews()
             ->with('user')
-            ->where('status', \App\Enums\ReviewStatus::Approved)
+            ->where('status', ReviewStatus::Approved)
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->paginate(5);
@@ -97,12 +95,44 @@ class ProductController extends Controller
         return view('products.show', compact('product', 'ratingCounts', 'initialReviews'));
     }
 
+    public function showCreateForm(): View
+    {
+        $categories = $this->productService->getFormCategories();
+
+        return view('admin.products.create', compact('categories'));
+    }
+
     /**
      * POST /admin/products (Seq06)
      */
     public function create(ProductRequest $request): RedirectResponse|JsonResponse
     {
-        // TODO: gọi $this->productService->create($request->validated()) kèm file ảnh
+        $data = $request->validated();
+        if ($request->hasFile('image')) {
+            $data['image'] = $request->file('image');
+        }
+        if ($request->hasFile('images')) {
+            $data['images'] = $request->file('images');
+        }
+
+        $product = $this->productService->create($data);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'message' => 'Thêm sản phẩm thành công.',
+                'data' => $product,
+            ], 201);
+        }
+
+        return redirect()->route('admin.products.index')->with('success', 'Thêm sản phẩm thành công.');
+    }
+
+    public function showEditForm(int $id): View
+    {
+        $product = $this->productService->getById($id, false);
+        $categories = $this->productService->getFormCategories();
+
+        return view('admin.products.edit', compact('product', 'categories'));
     }
 
     /**
@@ -110,7 +140,31 @@ class ProductController extends Controller
      */
     public function update(ProductRequest $request, int $id): RedirectResponse|JsonResponse
     {
-        // TODO: gọi $this->productService->update($id, $request->validated())
+        $data = $request->validated();
+        if ($request->hasFile('image')) {
+            $data['image'] = $request->file('image');
+        }
+        if ($request->hasFile('images')) {
+            $data['images'] = $request->file('images');
+        }
+
+        $product = $this->productService->update($id, $data);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'message' => 'Cập nhật sản phẩm thành công.',
+                'data' => $product,
+            ]);
+        }
+
+        return redirect()->route('admin.products.index')->with('success', 'Cập nhật sản phẩm thành công.');
+    }
+
+    public function showStock(int $id): View
+    {
+        $product = $this->productService->getById($id, false);
+
+        return view('admin.products.stock', compact('product'));
     }
 
     /**
@@ -118,7 +172,20 @@ class ProductController extends Controller
      */
     public function updateStock(Request $request, int $id): RedirectResponse|JsonResponse
     {
-        // TODO: validate mảng tồn kho theo size rồi gọi $this->productService->updateStock($id, $stocks)
+        $validated = $request->validate([
+            'stocks' => 'required|array',
+            'stocks.*' => 'required|integer|min:0',
+        ]);
+
+        $this->productService->updateStock($id, $validated['stocks']);
+
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'message' => 'Cập nhật tồn kho thành công.',
+            ]);
+        }
+
+        return redirect()->route('admin.products.index')->with('success', 'Cập nhật tồn kho thành công.');
     }
 
     /**
@@ -126,6 +193,12 @@ class ProductController extends Controller
      */
     public function close(int $id): RedirectResponse|JsonResponse
     {
-        // TODO: gọi $this->productService->close($id)
+        $this->productService->close($id);
+
+        if (request()->ajax() || request()->wantsJson()) {
+            return response()->json(['message' => 'Đã xóa sản phẩm.']);
+        }
+
+        return redirect()->route('admin.products.index')->with('success', 'Đã xóa sản phẩm.');
     }
 }

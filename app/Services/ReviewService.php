@@ -24,8 +24,6 @@ class ReviewService
      */
     public function create(User $user, array $data): Review
     {
-        // TODO: $this->orders->hasPurchased($user->id, $data['product_id']); chưa mua -> lỗi nghiệp vụ
-        // TODO: $this->reviews->save(...)
         $productId = (int) $data['product_id'];
 
         if (! $this->orders->hasPurchased($user->id, $productId)) {
@@ -37,7 +35,7 @@ class ReviewService
             'user_id' => $user->id,
             'order_id' => $data['order_id'] ?? null,
             'rating' => (int) $data['rating'],
-            'comment' => trim((string) $data['comment']),
+            'comment' => trim((string) ($data['comment'] ?? '')),
             'status' => ReviewStatus::Pending,
         ]);
     }
@@ -47,16 +45,15 @@ class ReviewService
      */
     public function listByProduct(int $productId, ?int $rating = null, int $perPage = 5): LengthAwarePaginator
     {
-        // TODO: $this->reviews->listByProduct(...)
         return $this->reviews->listByProduct($productId, $rating, $perPage);
     }
 
     /**
-     * Admin xem tất cả đánh giá (thêm mới: hàm chưa có trong Class Diagram).
+     * Admin xem tất cả đánh giá, lọc theo trạng thái và số sao.
      */
-    public function list(?ReviewStatus $status = null, int $perPage = 15): LengthAwarePaginator
+    public function list(?ReviewStatus $status = null, int $perPage = 15, ?string $ratingFilter = null): LengthAwarePaginator
     {
-        // TODO: $this->reviews->list(...)
+        return $this->reviews->list($status, $perPage, $ratingFilter);
     }
 
     /**
@@ -64,6 +61,6 @@ class ReviewService
      */
     public function updateStatus(int $id, ReviewStatus $status): Review
     {
-        // TODO: $this->reviews->updateStatus($id, $status)
+        return $this->reviews->updateStatus($id, $status);
     }
 }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\InsufficientException;
 use App\Http\Requests\CartItemRequest;
 use App\Services\CartService;
 use Illuminate\Contracts\View\View;
@@ -12,7 +13,6 @@ use Illuminate\Support\Str;
 
 class CartController extends Controller
 {
-    //
     public function __construct(
         private readonly CartService $cartService,
     ) {}
@@ -22,7 +22,6 @@ class CartController extends Controller
      */
     public function getMine(Request $request): View|JsonResponse
     {
-        // TODO: xác định chủ giỏ: Auth::id() hoặc cookie cart_token; gọi $this->cartService->getMine(...)
         $userId = $request->user()?->id;
         $guestToken = $userId ? null : $request->cookie('cart_token');
 
@@ -44,8 +43,6 @@ class CartController extends Controller
      */
     public function addItem(CartItemRequest $request): JsonResponse
     {
-        // TODO: Guest chưa có cookie cart_token -> tạo token, gắn Cookie::queue vào response
-        // TODO: gọi $this->cartService->addItem(...); trả giỏ mới để cập nhật badge
         $userId = $request->user()?->id;
         $guestToken = null;
 
@@ -72,7 +69,7 @@ class CartController extends Controller
                 'cart_count' => (int) ($cart->total_quantity ?? 0),
                 'total' => (int) ($cart->total ?? 0),
             ]);
-        } catch (\DomainException $e) {
+        } catch (InsufficientException|\DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
     }
@@ -82,7 +79,6 @@ class CartController extends Controller
      */
     public function updateItem(CartItemRequest $request, int $id): JsonResponse
     {
-        // TODO: gọi $this->cartService->updateItem(...)
         $userId = $request->user()?->id;
         $guestToken = $userId ? null : $request->cookie('cart_token');
 
@@ -102,7 +98,7 @@ class CartController extends Controller
                 'total' => (int) ($cart->total ?? 0),
                 'cart_count' => (int) ($cart->total_quantity ?? 0),
             ]);
-        } catch (\DomainException $e) {
+        } catch (InsufficientException|\DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 422);
         }
     }
@@ -112,7 +108,6 @@ class CartController extends Controller
      */
     public function removeItem(Request $request, int $id): JsonResponse
     {
-        // TODO: gọi $this->cartService->removeItem(...)
         $userId = $request->user()?->id;
         $guestToken = $userId ? null : $request->cookie('cart_token');
 

@@ -3,8 +3,6 @@
 namespace App\Services;
 
 use App\Enums\Role;
-use App\Models\Cart;
-use App\Models\CartItem;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +19,7 @@ class AuthService
     ) {}
 
     /**
-     * Đăng ký (UC01). Mật khẩu để Model tự mã hóa nhờ cast 'hashed', KHÔNG gọi Hash::make.
+     * Đăng ký (UC01). Mật khẩu để Model tự mã hóa nhờ cast 'hashed'.
      */
     public function register(array $data, ?string $guestToken = null): User
     {
@@ -29,25 +27,40 @@ class AuthService
             return User::query()->create([
                 'full_name' => $data['full_name'],
                 'email' => $data['email'],
-                'password' => Hash::make($data['password']),
+                'password' => $data['password'],
                 'phone' => $data['phone'] ?? null,
                 'default_address' => $data['default_address'] ?? null,
-                'role' => 'customer',
+                'role' => Role::Customer,
                 'is_locked' => false,
             ]);
         });
 
         Auth::login($user);
+
+        if (request()->hasSession()) {
+            request()->session()->regenerate();
+        }
+
         $this->cartService->mergeCart($user->id, $guestToken);
 
         return $user;
     }
 
     /**
-     * Đăng nhập (UC01).
+     * Đăng nhập (UC01). Hỗ trợ cả truyền ($email, $password, $guestToken) hoặc ($credentialsArray, $guestToken).
      */
-    public function login(string $email, string $password, ?string $guestToken = null): User
+    public function login(string|array $emailOrCredentials, string|null $passwordOrToken = null, ?string $guestToken = null, bool $remember = false): User
     {
+        if (is_array($emailOrCredentials)) {
+            $email = (string) ($emailOrCredentials['email'] ?? '');
+            $password = (string) ($emailOrCredentials['password'] ?? '');
+            $token = $passwordOrToken;
+        } else {
+            $email = $emailOrCredentials;
+            $password = (string) $passwordOrToken;
+            $token = $guestToken;
+        }
+
         $user = User::query()->where('email', $email)->first();
 
         if (! $user || ! Hash::check($password, $user->password)) {
@@ -62,8 +75,13 @@ class AuthService
             ]);
         }
 
-        Auth::login($user);
-        $this->cartService->mergeCart($user->id, $guestToken);
+        Auth::login($user, $remember);
+
+        if (request()->hasSession()) {
+            request()->session()->regenerate();
+        }
+
+        $this->cartService->mergeCart($user->id, $token);
 
         return $user;
     }
@@ -73,56 +91,11 @@ class AuthService
      */
     public function logout(): void
     {
-        // TODO: Auth::logout()
         Auth::logout();
-    }
 
-    public function mergeGuestCartToUser(int $userId, ?string $guestToken): void
-    {
-        if (! $guestToken) {
-            return;
+        if (request()->hasSession()) {
+            request()->session()->invalidate();
+            request()->session()->regenerateToken();
         }
-
-        DB::transaction(function () use ($userId, $guestToken) {
-            $guestCart = Cart::query()
-                ->whereNull('user_id')
-                ->where('session_token', $guestToken)
-                ->with('items.variant')
-                ->first();
-
-            if (! $guestCart || $guestCart->items->isEmpty()) {
-                $guestCart?->delete();
-                return;
-            }
-
-            $userCart = Cart::query()->firstOrCreate(['user_id' => $userId]);
-
-            foreach ($guestCart->items as $guestItem) {
-                $maxStock = (int) ($guestItem->variant?->stock_quantity ?? 0);
-                if ($maxStock <= 0) {
-                    continue;
-                }
-
-                $existingItem = CartItem::query()
-                    ->where('cart_id', $userCart->id)
-                    ->where('product_variant_id', $guestItem->product_variant_id)
-                    ->first();
-
-                if ($existingItem) {
-                    $newQty = min($maxStock, $existingItem->quantity + $guestItem->quantity);
-                    $existingItem->update(['quantity' => $newQty]);
-                } else {
-                    $qty = min($maxStock, $guestItem->quantity);
-                    CartItem::query()->create([
-                        'cart_id' => $userCart->id,
-                        'product_variant_id' => $guestItem->product_variant_id,
-                        'quantity' => $qty,
-                    ]);
-                }
-            }
-
-            $guestCart->items()->delete();
-            $guestCart->delete();
-        });
     }
 }

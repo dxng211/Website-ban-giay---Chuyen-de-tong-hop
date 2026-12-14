@@ -3,13 +3,13 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Enums\Role;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Foundation\Auth\User as Authenticatable;
-use Illuminate\Notifications\Notifiable;
-use App\Enums\Role;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
@@ -54,9 +54,14 @@ class User extends Authenticatable
             'role' => Role::class,
         ];
     }
+
     public function isAdmin(): bool
     {
-        return $this->role === Role::Admin;
+        $role = $this->role instanceof \BackedEnum
+            ? (string) $this->role->value
+            : (string) ($this->role ?? '');
+
+        return $role === Role::Admin->value;
     }
 
     public function cart(): HasOne

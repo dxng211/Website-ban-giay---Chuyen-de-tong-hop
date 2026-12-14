@@ -17,17 +17,15 @@ use Illuminate\Support\Facades\Auth;
 
 class OrderController extends Controller
 {
-    //
     public function __construct(
         private readonly OrderService $orderService,
     ) {}
 
     /**
-     * GET /checkout (thêm mới: hàm chưa có trong Class Diagram)
+     * GET /checkout
      */
     public function showCheckout(): View|RedirectResponse
     {
-        // TODO: giỏ rỗng -> redirect về giỏ hàng; ngược lại trả view thanh toán (tự điền users.default_address, phone)
         $user = Auth::user();
         $cart = app(CartService::class)->getMine($user->id, null);
 
@@ -47,8 +45,6 @@ class OrderController extends Controller
      */
     public function checkout(CheckoutRequest $request): RedirectResponse|JsonResponse
     {
-        // TODO: gọi $this->orderService->checkout(Auth::user(), $request->validated()); nhận Order + qrCodeUrl (có thể null)
-        // TODO: bắt InsufficientException (hết hàng) -> quay lại giỏ hàng kèm thông báo
         try {
             $result = $this->orderService->checkout(Auth::user(), $request->validated());
         } catch (InsufficientException $e) {
@@ -83,7 +79,6 @@ class OrderController extends Controller
             return redirect()->route('account')->with('success', $successMsg);
         }
 
-        // Chuyển khoản (bank_transfer): trả JSON kèm URL QR (hoặc thông báo nếu sinh QR lỗi)
         if ($request->expectsJson()) {
             return response()->json([
                 'message' => 'Đặt hàng thành công! Vui lòng quét mã VietQR để hoàn tất thanh toán.',
@@ -104,8 +99,7 @@ class OrderController extends Controller
      */
     public function list(Request $request): View
     {
-        // TODO: gọi $this->orderService->list(Auth::user(), $filters); Service quyết định phạm vi theo vai trò
-        $filters = $request->only(['status', 'keyword']);
+        $filters = $request->only(['status', 'keyword', 'q']);
         $orders = $this->orderService->list(Auth::user(), $filters);
 
         return view('admin.orders.index', compact('orders', 'filters'));
@@ -116,7 +110,6 @@ class OrderController extends Controller
      */
     public function getById(int $id): View
     {
-        // TODO: gọi $this->orderService->getById($id, Auth::user())
         $order = $this->orderService->getById($id, Auth::user());
 
         return view('admin.orders.show', compact('order'));
@@ -127,22 +120,26 @@ class OrderController extends Controller
      */
     public function updateStatus(UpdateOrderStatusRequest $request, int $id): RedirectResponse|JsonResponse
     {
-        // TODO: gọi $this->orderService->updateStatus($id, trạng thái mới)
         try {
-            $newStatus = OrderStatus::from((string) $request->validated('order_status'));
+            $rawStatus = $request->validated('order_status')
+                ?? $request->validated('status')
+                ?? $request->input('order_status')
+                ?? $request->input('status');
+            $newStatus = $rawStatus instanceof OrderStatus ? $rawStatus : OrderStatus::from((string) $rawStatus);
             $order = $this->orderService->updateStatus($id, $newStatus);
         } catch (OrderCantBeCancelledException $e) {
-            if ($request->expectsJson()) {
+            if ($request->ajax() || $request->expectsJson()) {
                 return response()->json(['message' => $e->getMessage()], 422);
             }
 
             return back()->with('error', $e->getMessage());
         }
 
-        if ($request->expectsJson()) {
+        if ($request->ajax() || $request->expectsJson()) {
             return response()->json([
                 'message' => 'Cập nhật trạng thái đơn hàng thành công.',
                 'order' => $order,
+                'data' => $order,
             ]);
         }
 
@@ -154,11 +151,10 @@ class OrderController extends Controller
      */
     public function cancel(Request $request, int $id): RedirectResponse|JsonResponse
     {
-        // TODO: gọi $this->orderService->cancel($id, Auth::user()); bắt OrderCantBeCancelledException
         try {
             $order = $this->orderService->cancel($id, Auth::user());
         } catch (OrderCantBeCancelledException $e) {
-            if ($request->expectsJson()) {
+            if ($request->ajax() || $request->expectsJson()) {
                 return response()->json(['message' => $e->getMessage()], 422);
             }
 
@@ -167,8 +163,8 @@ class OrderController extends Controller
 
         $msg = "Đã hủy đơn hàng {$order->order_code} và hoàn lại tồn kho.";
 
-        if ($request->expectsJson()) {
-            return response()->json(['message' => $msg]);
+        if ($request->ajax() || $request->expectsJson()) {
+            return response()->json(['message' => $msg, 'data' => $order]);
         }
 
         return back()->with('success', $msg);

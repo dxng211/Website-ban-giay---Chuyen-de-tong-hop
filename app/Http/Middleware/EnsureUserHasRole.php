@@ -13,7 +13,7 @@ class EnsureUserHasRole
      *
      * @param  Closure(Request): (Response)  $next
      */
-    public function handle(Request $request, Closure $next, string $role): Response
+    public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         $user = $request->user();
 
@@ -22,12 +22,20 @@ class EnsureUserHasRole
                 return response()->json(['message' => 'Chưa đăng nhập.'], 401);
             }
 
-            return redirect()->route('account');
+            return $request->is('admin', 'admin/*')
+                ? redirect()->route('admin.login')
+                : redirect()->route('account');
         }
 
-        $userRole = is_object($user->role) ? $user->role->value : (string) $user->role;
+        if (empty($roles)) {
+            return $next($request);
+        }
 
-        if ($userRole !== $role) {
+        $userRole = $user->role instanceof \BackedEnum
+            ? (string) $user->role->value
+            : (string) ($user->role ?? '');
+
+        if (! in_array($userRole, $roles, true)) {
             abort(403, 'Bạn không có quyền truy cập khu vực này.');
         }
 

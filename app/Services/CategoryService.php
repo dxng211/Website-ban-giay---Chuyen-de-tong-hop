@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\Category;
 use App\Models\SizeChartGroup;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * Phụ thuộc: Category, SizeChartGroup, SizeChart (Model, truy cập trực tiếp).
@@ -15,7 +17,7 @@ class CategoryService
      */
     public function list(): Collection
     {
-        // TODO: Category::all() hoặc lọc theo group_type
+        return Category::query()->orderBy('name')->get();
     }
 
     /**
@@ -23,8 +25,7 @@ class CategoryService
      */
     public function getSizeChart(string $chartKey): ?SizeChartGroup
     {
-        // TODO: SizeChartGroup::with('sizeCharts')->find($chartKey); nên cache vì ít thay đổi
-        return \Illuminate\Support\Facades\Cache::remember(
+        return Cache::remember(
             "size_chart_group:{$chartKey}",
             now()->addHours(12),
             fn () => SizeChartGroup::with([

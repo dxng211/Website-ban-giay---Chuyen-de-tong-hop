@@ -7,7 +7,7 @@ use App\Repositories\ProductRepository;
 use Illuminate\Support\Collection;
 
 /**
- * Phụ thuộc: OrderRepository, ProductRepository. Doanh thu chỉ tính đơn completed (cần thống nhất trong nhóm).
+ * Phụ thuộc: OrderRepository, ProductRepository. Doanh thu chỉ tính đơn completed.
  */
 class StatisticsService
 {
@@ -21,7 +21,7 @@ class StatisticsService
      */
     public function getRevenue(): int
     {
-        // TODO: return $this->orders->sumRevenue()
+        return (int) $this->orders->sumRevenue();
     }
 
     /**
@@ -29,7 +29,7 @@ class StatisticsService
      */
     public function getOrderCount(): int
     {
-        // TODO: return $this->orders->countOrder()
+        return (int) $this->orders->countOrder();
     }
 
     /**
@@ -37,6 +37,38 @@ class StatisticsService
      */
     public function getBestSellers(int $limit = 5): Collection
     {
-        // TODO: return $this->products->getBestSellers($limit)
+        return $this->products->getBestSellers($limit);
+    }
+
+    /**
+     * Số đơn chờ xử lý.
+     */
+    public function getPendingOrderCount(): int
+    {
+        return (int) ($this->orders->countGroupByStatus()['pending'] ?? 0);
+    }
+
+    /**
+     * Thống kê số đơn theo trạng thái.
+     */
+    public function getOrderCountByStatus(): array
+    {
+        return $this->orders->countGroupByStatus();
+    }
+
+    /**
+     * Sản phẩm sắp hết hàng.
+     */
+    public function getLowStockProducts(int $threshold = 10): Collection
+    {
+        return $this->products->getLowStockProducts($threshold);
+    }
+
+    /**
+     * Danh sách đơn hàng gần nhất.
+     */
+    public function getRecentOrders(int $limit = 10): Collection
+    {
+        return $this->orders->getRecent($limit);
     }
 }

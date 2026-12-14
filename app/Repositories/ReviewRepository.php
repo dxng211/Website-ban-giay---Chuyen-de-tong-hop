@@ -16,7 +16,6 @@ class ReviewRepository
      */
     public function save(array $data): Review
     {
-        // TODO: Review::create($data)
         return Review::create($data);
     }
 
@@ -25,7 +24,6 @@ class ReviewRepository
      */
     public function listByProduct(int $productId, ?int $rating = null, int $perPage = 5): LengthAwarePaginator
     {
-        // TODO: Review::approved()->...
         return Review::query()
             ->with('user')
             ->where('product_id', $productId)
@@ -37,18 +35,35 @@ class ReviewRepository
     }
 
     /**
-     * Danh sách cho Admin, lọc theo trạng thái - thêm mới: hàm chưa có trong Class Diagram.
+     * Danh sách cho Admin, lọc theo trạng thái và số sao.
      */
-    public function list(?ReviewStatus $status = null, int $perPage = 15): LengthAwarePaginator
+    public function list(?ReviewStatus $status = null, int $perPage = 15, ?string $ratingFilter = null): LengthAwarePaginator
     {
-        // TODO: viết truy vấn
+        $query = Review::query()->with(['user', 'product', 'order']);
+
+        if ($status !== null) {
+            $query->where('status', $status);
+        }
+
+        if ($ratingFilter === '1-2') {
+            $query->whereIn('rating', [1, 2]);
+        } elseif ($ratingFilter !== null && is_numeric($ratingFilter)) {
+            $query->where('rating', (int) $ratingFilter);
+        }
+
+        $perPage = $perPage > 0 ? min($perPage, 100) : 15;
+
+        return $query->latest('id')->paginate($perPage)->withQueryString();
     }
 
     /**
-     * Đổi trạng thái đánh giá.
+     * Đổi trạng thái đánh giá (update qua Model để ReviewObserver chạy).
      */
     public function updateStatus(int $id, ReviewStatus $status): Review
     {
-        // TODO: update qua Model để ReviewObserver chạy
+        $review = Review::query()->findOrFail($id);
+        $review->update(['status' => $status]);
+
+        return $review->fresh(['user', 'product']);
     }
 }

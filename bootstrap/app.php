@@ -19,6 +19,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'not.locked' => EnsureAccountNotLocked::class,
         ]);
 
+        // Guest vào trang cần đăng nhập -> về trang Tài khoản; riêng khu vực /admin/* -> về trang đăng nhập admin
         $middleware->redirectGuestsTo(function (Request $request) {
             if ($request->expectsJson()) {
                 return null;
@@ -31,6 +32,8 @@ return Application::configure(basePath: dirname(__DIR__))
             return route('account');
         });
 
+        // Đã đăng nhập mà vào route chỉ dành cho Guest (POST /login, POST /register, /admin/login):
+        // Admin -> dashboard admin; Customer -> /account (không bị 403 khi thử vào /admin/login)
         $middleware->redirectUsersTo(function (Request $request) {
             $user = $request->user();
             $role = $user && is_object($user->role) ? $user->role->value : ($user->role ?? 'customer');

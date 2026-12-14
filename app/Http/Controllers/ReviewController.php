@@ -2,15 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\ReviewStatus;
 use App\Http\Requests\ReviewRequest;
 use App\Services\ReviewService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ReviewController extends Controller
 {
-    //
     public function __construct(
         private readonly ReviewService $reviewService,
     ) {}
@@ -20,16 +22,16 @@ class ReviewController extends Controller
      */
     public function create(ReviewRequest $request): JsonResponse
     {
-        // TODO: gọi $this->reviewService->create(Auth::user(), $request->validated()); chưa mua hàng -> lỗi nghiệp vụ
         try {
-            $this->reviewService->create($request->user(), $request->validated());
+            $review = $this->reviewService->create($request->user(), $request->validated());
 
             return response()->json([
                 'message' => 'Đã gửi đánh giá thành công, đang chờ quản trị viên kiểm duyệt.',
+                'data' => $review,
             ], 201);
-        } catch (\DomainException $e) {
+        } catch (\Throwable $e) {
             return response()->json([
-                'message' => $e->getMessage(),
+                'message' => $e->getMessage() ?: 'Cần mua sản phẩm trước khi đánh giá.',
             ], 422);
         }
     }
@@ -39,7 +41,6 @@ class ReviewController extends Controller
      */
     public function listByProduct(Request $request, int $id): JsonResponse
     {
-        // TODO: đọc ?rating= và ?page=; chỉ trả đánh giá đã duyệt, mới nhất trước
         $rating = (int) $request->query('rating', 0);
         $reviews = $this->reviewService->listByProduct($id, $rating > 0 ? $rating : null, 5);
 
@@ -57,18 +58,47 @@ class ReviewController extends Controller
     }
 
     /**
-     * GET /admin/reviews (thêm mới: hàm chưa có trong Class Diagram)
+     * GET /admin/reviews
      */
     public function list(Request $request): View
     {
-        // TODO: Admin xem danh sách đánh giá, lọc theo trạng thái (mặc định chờ duyệt)
+        $filters = [
+            'status' => $request->query('status'),
+            'rating' => $request->query('rating'),
+        ];
+
+        $status = $filters['status'];
+        $reviews = $this->reviewService->list(
+            is_string($status) && $status !== '' ? ReviewStatus::tryFrom($status) : null,
+            15,
+            is_string($filters['rating']) && $filters['rating'] !== '' ? $filters['rating'] : null
+        );
+
+        return view('admin.reviews.index', compact('reviews', 'filters'));
     }
 
     /**
      * PATCH /admin/reviews/{id}/status
      */
-    public function updateStatus(Request $request, int $id): JsonResponse
+    public function updateStatus(Request $request, int $id): RedirectResponse|JsonResponse
     {
-        // TODO: validate status bằng Rule::enum(ReviewStatus::class); gọi $this->reviewService->updateStatus(...)
+        $validated = $request->validate([
+            'status' => ['required', Rule::enum(ReviewStatus::class)],
+        ]);
+
+        $newStatus = $validated['status'] instanceof ReviewStatus
+            ? $validated['status']
+            : ReviewStatus::from((string) $validated['status']);
+
+        $review = $this->reviewService->updateStatus($id, $newStatus);
+
+        if ($request->ajax() || $request->expectsJson()) {
+            return response()->json([
+                'message' => 'Cập nhật trạng thái đánh giá thành công.',
+                'data' => $review,
+            ]);
+        }
+
+        return back()->with('success', 'Cập nhật trạng thái đánh giá thành công.');
     }
 }

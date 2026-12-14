@@ -16,7 +16,6 @@ use App\Repositories\OrderRepository;
 use App\Repositories\ProductRepository;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Phụ thuộc: OrderRepository, ProductRepository, CartRepository, PaymentService.
@@ -35,10 +34,6 @@ class OrderService
      */
     public function checkout(User $user, array $data): array
     {
-        // TODO: DB::transaction: sinh order_code; saveOrder (order_status = pending, payment_status = unpaid); saveOrderItems (snapshot)
-        // TODO: deductStock từng biến thể; hết hàng -> InsufficientException (rollback); clearCart; commit
-        // TODO: chuyển khoản: gọi $this->paymentService->getQr($order) SAU khi commit; PaymentException -> qrCodeUrl = null, đơn vẫn giữ pending
-        // TODO: return ['order' => $order, 'qrCodeUrl' => $qrUrl]
         $cart = $this->carts->findByUserOrSession($user->id, null);
 
         if (! $cart || $cart->items->isEmpty()) {
@@ -62,7 +57,6 @@ class OrderService
                 }
 
                 $qty = (int) $cartItem->quantity;
-                // Trừ tồn kho từng biến thể (lockForUpdate, không đủ -> ném InsufficientException & rollback)
                 $this->products->deductStock((int) $variant->id, $qty);
 
                 $hasDiscount = $product->sale_price && $product->sale_price > 0 && $product->sale_price < $product->base_price;
@@ -123,7 +117,6 @@ class OrderService
      */
     public function list(User $actor, array $filters = []): LengthAwarePaginator
     {
-        // TODO: quyết định phạm vi theo $actor->isAdmin(); $this->orders->list(...)
         $userId = $this->isAdmin($actor) ? null : $actor->id;
 
         return $this->orders->list($userId, $filters);
@@ -134,7 +127,6 @@ class OrderService
      */
     public function getById(int $id, User $actor): Order
     {
-        // TODO: $this->orders->findById($id); kiểm tra quyền
         $order = $this->orders->findById($id);
 
         if (! $order) {
@@ -153,8 +145,6 @@ class OrderService
      */
     public function updateStatus(int $id, OrderStatus $status): Order
     {
-        // TODO: kiểm tra $order->order_status->canTransitionTo($status); không hợp lệ -> OrderCantBeCancelledException hoặc lỗi nghiệp vụ
-        // TODO: chuyển sang cancelled -> hoàn kho như cancel()
         $order = $this->orders->findById($id);
 
         if (! $order) {
@@ -185,7 +175,6 @@ class OrderService
      */
     public function cancel(int $id, User $actor): Order
     {
-        // TODO: DB::transaction: updateStatus(cancelled); restoreStock từng dòng; sai điều kiện -> OrderCantBeCancelledException
         $order = $this->orders->findById($id);
 
         if (! $order) {

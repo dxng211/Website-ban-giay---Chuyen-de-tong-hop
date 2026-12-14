@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Phụ thuộc: User (Model, truy cập trực tiếp).
@@ -15,7 +17,6 @@ class UserService
      */
     public function getById(int $id): User
     {
-        // TODO: User::findOrFail($id)
         return User::query()->findOrFail($id);
     }
 
@@ -24,7 +25,6 @@ class UserService
      */
     public function update(int $id, array $data): User
     {
-        // TODO: cập nhật hồ sơ và trả về User mới
         $user = User::query()->findOrFail($id);
 
         $user->update([
@@ -37,21 +37,42 @@ class UserService
     }
 
     /**
-     * Đổi mật khẩu.
+     * Đổi mật khẩu. Hỗ trợ truyền User hoặc user id + currentPassword.
      */
-    public function changePassword(User $user, string $newPassword): void
+    public function changePassword(User|int $userOrId, string $newOrCurrentPassword, ?string $newPassword = null): void
     {
+        if ($userOrId instanceof User) {
+            $user = $userOrId;
+            $passwordToSave = $newOrCurrentPassword;
+        } else {
+            $user = $this->getById($userOrId);
+            if (! Hash::check($newOrCurrentPassword, (string) $user->password)) {
+                throw ValidationException::withMessages([
+                    'current_password' => 'Mật khẩu hiện tại không chính xác.',
+                ]);
+            }
+            $passwordToSave = (string) $newPassword;
+        }
+
         $user->update([
-            'password' => Hash::make($newPassword),
+            'password' => $passwordToSave,
         ]);
     }
 
     /**
-     * Khóa tài khoản (Admin).
+     * Khóa tài khoản (Admin). Không cho Admin tự khóa chính mình.
      */
     public function lockAccount(int $id): void
     {
-        // TODO: is_locked = true; không cho Admin tự khóa chính mình
+        if (Auth::check() && (int) Auth::id() === $id) {
+            throw ValidationException::withMessages([
+                'user' => 'Không thể tự khóa tài khoản của chính mình.',
+            ]);
+        }
+
+        $user = $this->getById($id);
+        $user->is_locked = true;
+        $user->save();
     }
 
     /**
@@ -59,6 +80,8 @@ class UserService
      */
     public function unlockAccount(int $id): void
     {
-        // TODO: is_locked = false
+        $user = $this->getById($id);
+        $user->is_locked = false;
+        $user->save();
     }
 }
