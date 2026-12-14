@@ -11,7 +11,7 @@
 @endphp
 
 <div class="card">
-    <form method="GET" action="{{ url()->current() }}" class="bar">
+    <form method="GET" action="{{ route('admin.reviews.index') }}" class="bar">
         <select name="status" onchange="this.form.submit()">
             <option value="" {{ $currentStatus === '' ? 'selected' : '' }}>Tất cả trạng thái</option>
             <option value="pending" {{ $currentStatus === 'pending' ? 'selected' : '' }}>Chờ duyệt</option>
@@ -40,12 +40,12 @@
             </tr>
             @forelse ($reviewItems as $review)
                 @php
-                    $productName = optional($review->product)->name ?? optional($review->product)->title ?? ('Sản phẩm #' . ($review->product_id ?? ''));
-                    $customerName = $review->customer_name ?? optional($review->user)->full_name ?? optional($review->user)->name ?? 'Khách hàng';
-                    $rating = max(0, min(5, (int) ($review->rating ?? $review->stars ?? 5)));
+                    $productName = optional($review->product)->name ?? ('Sản phẩm #' . ($review->product_id ?? ''));
+                    $customerName = optional($review->user)->full_name ?? 'Khách hàng';
+                    $rating = max(0, min(5, (int) ($review->rating ?? 5)));
                     $starsStr = str_repeat('★', $rating) . str_repeat('☆', 5 - $rating);
-                    $commentText = $review->comment ?? $review->content ?? $review->body ?? '';
-                    $orderCode = optional($review->order)->order_code ?? optional($review->order)->code ?? ($review->order_id ? ('#' . $review->order_id) : '—');
+                    $commentText = $review->comment ?? '';
+                    $orderCode = optional($review->order)->order_code ?? ($review->order_id ? ('#' . $review->order_id) : '—');
 
                     $rawStatus = $review->status instanceof \BackedEnum
                         ? (string) $review->status->value
@@ -71,27 +71,21 @@
                         @if ($stLower === 'rejected')
                             —
                         @else
-                            @if ($stLower !== 'approved' && \Illuminate\Support\Facades\Route::has('admin.reviews.approve'))
-                                <form method="POST" action="{{ route('admin.reviews.approve', $review) }}" class="inline-form">
+                            @if ($stLower !== 'approved')
+                                <form method="POST" action="{{ route('admin.reviews.status', $review->id) }}" class="inline-form">
                                     @csrf
                                     @method('PATCH')
+                                    <input type="hidden" name="status" value="approved">
                                     <button type="submit" class="btn sm">Duyệt</button>
                                 </form>
                             @endif
 
-                            @if (\Illuminate\Support\Facades\Route::has('admin.reviews.reject'))
-                                <form method="POST" action="{{ route('admin.reviews.reject', $review) }}" class="inline-form" onsubmit="return confirm('Xóa/từ chối đánh giá này?');">
-                                    @csrf
-                                    @method('PATCH')
-                                    <button type="submit" class="btn sm gray">Xóa</button>
-                                </form>
-                            @elseif (\Illuminate\Support\Facades\Route::has('admin.reviews.destroy'))
-                                <form method="POST" action="{{ route('admin.reviews.destroy', $review) }}" class="inline-form" onsubmit="return confirm('Xóa đánh giá này?');">
-                                    @csrf
-                                    @method('DELETE')
-                                    <button type="submit" class="btn sm gray">Xóa</button>
-                                </form>
-                            @endif
+                            <form method="POST" action="{{ route('admin.reviews.status', $review->id) }}" class="inline-form" onsubmit="return confirm('Xóa/từ chối đánh giá này?');">
+                                @csrf
+                                @method('PATCH')
+                                <input type="hidden" name="status" value="rejected">
+                                <button type="submit" class="btn sm gray">Xóa</button>
+                            </form>
                         @endif
                     </td>
                 </tr>
@@ -104,7 +98,5 @@
     @if (method_exists($reviewItems, 'links'))
         <div class="pagination-box">{{ $reviewItems->withQueryString()->links() }}</div>
     @endif
-
-    <p class="hint" style="margin-top:10px">Chỉ review "Đã duyệt" hiển thị công khai và tính vào rating_avg / review_count. Xóa = status "rejected".</p>
 </div>
 @endsection

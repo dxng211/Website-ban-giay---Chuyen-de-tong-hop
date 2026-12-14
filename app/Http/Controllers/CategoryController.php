@@ -65,7 +65,7 @@ class CategoryController extends Controller
             }
         }
 
-        if ($selectedGroup && $sizeRows->isNotEmpty()) {
+        if ($selectedGroup) {
             $selectedGroup = (object) array_merge((array) $selectedGroup, ['rows' => $sizeRows->all()]);
         }
 

@@ -165,7 +165,6 @@
 
             <div id="nsz" style="{{ old('has_sizes', $hasSizeMode) ? 'display:none' : '' }}">
                 <input type="number" name="stock_quantity" min="0" value="{{ old('stock_quantity', $defaultSingleStock) }}" id="nq" placeholder="Tồn kho">
-                <p class="hint" style="margin-top:4px">Không có size: hệ thống lưu 1 biến thể size "Mặc định" với số lượng tồn kho ở trên.</p>
             </div>
         </div>
 
@@ -173,7 +172,7 @@
             <label style="font-weight:normal;cursor:pointer">
                 <input type="hidden" name="is_active" value="0">
                 <input type="checkbox" name="is_active" value="1" {{ old('is_active', $product->is_active) ? 'checked' : '' }} style="width:auto;margin-right:6px">
-                Đang hiển thị (is_active)
+                Đang hiển thị
             </label>
         </div>
 

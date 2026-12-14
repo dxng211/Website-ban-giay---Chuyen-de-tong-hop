@@ -108,6 +108,8 @@ class ProductController extends Controller
     public function create(ProductRequest $request): RedirectResponse|JsonResponse
     {
         $data = $request->validated();
+        $data['has_sizes'] = $request->boolean('has_sizes');
+        $data['is_active'] = $request->boolean('is_active');
         if ($request->hasFile('image')) {
             $data['image'] = $request->file('image');
         }
@@ -141,6 +143,8 @@ class ProductController extends Controller
     public function update(ProductRequest $request, int $id): RedirectResponse|JsonResponse
     {
         $data = $request->validated();
+        $data['has_sizes'] = $request->boolean('has_sizes');
+        $data['is_active'] = $request->boolean('is_active');
         if ($request->hasFile('image')) {
             $data['image'] = $request->file('image');
         }

@@ -58,6 +58,10 @@
         .fg label.sw{display:inline-block;margin:0 8px 0 8px;font-weight:normal}
         .inline-form{display:inline}
         .pagination-box{margin-top:14px;display:flex;justify-content:flex-end}
+        .pagination-box nav[role="navigation"]{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+        .pagination-box nav[role="navigation"] > div{display:flex;align-items:center;gap:6px}
+        .pagination-box svg,.pagination svg,nav[role="navigation"] svg{width:16px!important;height:16px!important;max-width:16px!important;max-height:16px!important;display:inline-block;vertical-align:middle;flex-shrink:0}
+        .pagination-box a,.pagination-box span{font-size:13px;line-height:1.4}
     </style>
     @stack('styles')
 </head>
@@ -97,14 +101,10 @@
             </div>
             <div>
                 <i class="fa fa-user-circle"></i> {{ auth()->user()->email ?? 'admin@hucestore.com' }} &nbsp;
-                @if (\Illuminate\Support\Facades\Route::has('logout'))
-                    <form method="POST" action="{{ route('logout') }}" class="inline-form">
-                        @csrf
-                        <button type="submit" class="btn sm dark">Đăng xuất</button>
-                    </form>
-                @else
-                    <a href="{{ url('/admin/login') }}" class="btn sm dark">Đăng xuất</a>
-                @endif
+                <form method="POST" action="{{ route('logout') }}" class="inline-form">
+                    @csrf
+                    <button type="submit" class="btn sm dark">Đăng xuất</button>
+                </form>
             </div>
         </div>
 
@@ -112,6 +112,11 @@
             @if (session('success'))
                 <div class="card" style="padding:12px 18px;border-left:4px solid #27ae60;color:#27ae60;font-weight:500;">
                     {{ session('success') }}
+                </div>
+            @endif
+            @if (session('error'))
+                <div class="card" style="padding:12px 18px;border-left:4px solid #c0392b;color:#c0392b;font-weight:500;">
+                    {{ session('error') }}
                 </div>
             @endif
             @if ($errors->any())

@@ -13,7 +13,6 @@
         .btn:hover{background:var(--d)}
         input{font:inherit;border:1px solid #ccc;border-radius:5px;padding:8px 10px;outline:none;width:100%}
         input:focus{border-color:var(--c)}
-        .hint{font-size:12px;color:#999}
         .login{min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(#fff,#ffd6d6)}
         .login form{background:#fff;padding:36px;border-radius:10px;width:340px;box-shadow:0 0 20px rgba(0,0,0,.1);text-align:center}
         .login h2{color:#333;margin-bottom:20px}
@@ -21,7 +20,7 @@
     </style>
 </head>
 <body class="login">
-    <form method="POST" action="{{ url()->current() }}">
+    <form method="POST" action="{{ route('admin.login.submit') }}">
         @csrf
         <h2><span style="color:#ff523b">Huce</span>store Admin</h2>
         @if ($errors->any())
@@ -30,7 +29,6 @@
         <input type="email" name="email" value="{{ old('email') }}" placeholder="Email quản trị" required>
         <input type="password" name="password" placeholder="Mật khẩu" required>
         <button type="submit" class="btn" style="width:100%">Đăng Nhập</button>
-        <p class="hint" style="margin-top:12px">Gọi POST /api/admin/auth/login (role = admin)</p>
     </form>
 </body>
 </html>
