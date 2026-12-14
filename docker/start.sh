@@ -7,6 +7,7 @@ chmod -R ug+rwX storage bootstrap/cache
 rm -rf public/storage
 php artisan storage:link
 
+export MYSQL_ATTR_SSL_CA="$(pwd)/docker/ca.pem"
 php artisan config:clear
 php artisan migrate --force
 
