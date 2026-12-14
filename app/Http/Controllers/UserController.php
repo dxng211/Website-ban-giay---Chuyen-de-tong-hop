@@ -8,12 +8,15 @@ use App\Services\UserService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use App\Services\OrderService;
 
 class UserController extends Controller
 {
     //
     public function __construct(
         private readonly UserService $userService,
+        private readonly OrderService $orderService
     ) {}
 
     /**
@@ -21,8 +24,16 @@ class UserController extends Controller
      */
     public function getById(Request $request): View
     {
-        // TODO: Guest (!Auth::check()): trả view trang Tài khoản có form đăng nhập/đăng ký
-        // TODO: đã đăng nhập: $this->userService->getById(Auth::id()) và trả view thông tin cá nhân
+        $user = Auth::user();
+        $orders = $user
+            ? $this->orderService->list($user)
+            : collect();
+
+        return view('account.index', [
+            'user' => $user,
+            'orders' => $orders,
+            'hasIntendedCheckout' => str_contains((string) $request->session()->get('url.intended'), '/checkout'),
+        ]);
     }
 
     /**
@@ -31,14 +42,20 @@ class UserController extends Controller
     public function update(UpdateProfileRequest $request): RedirectResponse
     {
         // TODO: gọi $this->userService->update(Auth::id(), $request->validated()); email không cho đổi (BR2-UC02)
+        $this->userService->update((int) $request->user()->id, $request->validated());
+
+        return redirect()->route('account')->with('success', 'Đã lưu thông tin cá nhân.');
     }
+
 
     /**
      * PUT /account/password
      */
-    public function changePassword(ChangePasswordRequest $request): RedirectResponse
+    public function changePassword(ChangePasswordRequest $request, UserService $userService): RedirectResponse
     {
-        // TODO: gọi $this->userService->changePassword(Auth::id(), mật khẩu cũ, mật khẩu mới)
+        $userService->changePassword($request->user(), $request->string('password')->toString());
+
+        return redirect()->route('account')->with('success', 'Đổi mật khẩu thành công.');
     }
 
     /**

@@ -7,37 +7,71 @@ use App\Http\Requests\RegisterRequest;
 use App\Services\AuthService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cookie;
 
 class AuthController extends Controller
 {
-    //
     public function __construct(
         private readonly AuthService $authService,
     ) {}
 
-    /**
-     * POST /register
-     */
-    public function register(RegisterRequest $request): RedirectResponse
-    {
-        // TODO: gọi $this->authService->register($request->validated()), truyền cookie cart_token của Guest để gộp giỏ
-        // TODO: chuyển hướng: Admin -> route('admin.dashboard'); Customer -> redirect()->intended(route('account'))
-    }
-
-    /**
-     * POST /login
-     */
     public function login(LoginRequest $request): RedirectResponse
     {
-        // TODO: gọi $this->authService->login(...), truyền cookie cart_token để gộp giỏ; lỗi sai mật khẩu hoặc tài khoản bị khóa -> withErrors
-        // TODO: Guest bấm Thanh toán rồi đăng nhập xong phải quay lại /checkout (redirect()->intended)
+        $guestToken = $request->cookie('cart_token');
+        $user = $this->authService->login(
+            $request->string('email')->toString(),
+            $request->string('password')->toString(),
+            $guestToken
+        );
+
+        if ($guestToken) {
+            Cookie::queue(Cookie::forget('cart_token'));
+        }
+
+        $request->session()->regenerate();
+
+        $intended = $request->session()->pull('url.intended');
+        if ($intended && ! str_contains($intended, '/admin')) {
+            return redirect()->to($intended)->with('success', 'Đăng nhập thành công.');
+        }
+
+        if ($request->input('redirect') === 'checkout' || str_contains((string) $request->headers->get('referer'), 'redirect=checkout')) {
+            return redirect()->route('checkout')->with('success', 'Đăng nhập thành công.');
+        }
+
+        return redirect()->route('account')->with('success', 'Chào mừng ' . $user->full_name . ' quay trở lại!');
     }
 
-    /**
-     * POST /logout
-     */
+    public function register(RegisterRequest $request): RedirectResponse
+    {
+        $guestToken = $request->cookie('cart_token');
+        $this->authService->register($request->validated(), $guestToken);
+
+        if ($guestToken) {
+            Cookie::queue(Cookie::forget('cart_token'));
+        }
+
+        $request->session()->regenerate();
+
+        $intended = $request->session()->pull('url.intended');
+        if ($intended && ! str_contains($intended, '/admin')) {
+            return redirect()->to($intended)->with('success', 'Đăng ký tài khoản thành công.');
+        }
+
+        if ($request->input('redirect') === 'checkout' || str_contains((string) $request->headers->get('referer'), 'redirect=checkout')) {
+            return redirect()->route('checkout')->with('success', 'Đăng ký tài khoản thành công.');
+        }
+
+        return redirect()->route('account')->with('success', 'Đăng ký tài khoản thành công.');
+    }
+
     public function logout(Request $request): RedirectResponse
     {
-        // TODO: gọi $this->authService->logout(); invalidate session và regenerateToken; chuyển về route('home')
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('account')->with('info', 'Bạn đã đăng xuất.');
     }
 }

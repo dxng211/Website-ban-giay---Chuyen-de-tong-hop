@@ -22,6 +22,9 @@ class ProductController extends Controller
     public function home(): View
     {
         // TODO: lấy sản phẩm bán chạy và mới nhất từ $this->productService->getHomeData()
+        $data = $this->productService->getHomeData();
+
+        return view('home.index', $data);
     }
 
     /**
@@ -32,6 +35,37 @@ class ProductController extends Controller
     {
         // TODO: đọc bộ lọc từ query string: giá (asc/desc), giảm giá, giới tính, size, loại phụ kiện, trang
         // TODO: gọi $this->productService->list($filters); AJAX -> JSON, thường -> view
+        $scope = $request->route('scope');
+        $group = $request->route('group')
+            ?? ($scope === 'admin' ? null : ($request->routeIs('accessories.*') ? 'accessory' : 'shoe'));
+
+        $filters = array_merge(
+            $request->only(['sort', 'gender', 'size', 'category', 'keyword', 'is_active']),
+            [
+                'group' => $group,
+                'scope' => $scope,
+            ]
+        );
+
+        $products = $this->productService->list($filters);
+
+        if ($request->expectsJson()) {
+            return response()->json($products);
+        }
+
+        if ($scope === 'admin') {
+            return view('admin.products.index', compact('products', 'filters'));
+        }
+
+        if ($group === 'accessory') {
+            $accessoryCategories = $this->productService->getAccessoryCategories();
+
+            return view('accessories.index', compact('products', 'filters', 'accessoryCategories'));
+        }
+
+        $sizes = $this->productService->getInStockShoeSizes();
+
+        return view('products.index', compact('products', 'filters', 'sizes'));
     }
 
     /**
@@ -40,6 +74,27 @@ class ProductController extends Controller
     public function getById(int $id): View
     {
         // TODO: gọi $this->productService->getById($id); không thấy -> NotFoundException (404)
+        $product = $this->productService->getById($id);
+
+        $approvedReviewsQuery = $product->reviews()->where('status', \App\Enums\ReviewStatus::Approved);
+
+        $ratingCounts = [
+            0 => (clone $approvedReviewsQuery)->count(),
+            5 => (clone $approvedReviewsQuery)->where('rating', 5)->count(),
+            4 => (clone $approvedReviewsQuery)->where('rating', 4)->count(),
+            3 => (clone $approvedReviewsQuery)->where('rating', 3)->count(),
+            2 => (clone $approvedReviewsQuery)->where('rating', 2)->count(),
+            1 => (clone $approvedReviewsQuery)->where('rating', 1)->count(),
+        ];
+
+        $initialReviews = $product->reviews()
+            ->with('user')
+            ->where('status', \App\Enums\ReviewStatus::Approved)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(5);
+
+        return view('products.show', compact('product', 'ratingCounts', 'initialReviews'));
     }
 
     /**
