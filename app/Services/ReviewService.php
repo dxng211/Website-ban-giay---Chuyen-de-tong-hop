@@ -8,7 +8,6 @@ use App\Models\User;
 use App\Repositories\OrderRepository;
 use App\Repositories\ReviewRepository;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Validation\ValidationException;
 
 /**
  * Phụ thuộc: ReviewRepository, OrderRepository.
@@ -27,17 +26,16 @@ class ReviewService
     {
         $productId = (int) $data['product_id'];
 
-        if (!$this->orders->hasPurchased($user->id, $productId)) {
-            throw ValidationException::withMessages([
-                'product_id' => 'Bạn chỉ có thể đánh giá sản phẩm sau khi đơn hàng đã hoàn thành.',
-            ]);
+        if (! $this->orders->hasPurchased($user->id, $productId)) {
+            throw new \DomainException('Cần mua sản phẩm trước khi đánh giá.');
         }
 
         return $this->reviews->save([
-            'user_id' => $user->id,
             'product_id' => $productId,
+            'user_id' => $user->id,
+            'order_id' => $data['order_id'] ?? null,
             'rating' => (int) $data['rating'],
-            'comment' => $data['comment'] ?? null,
+            'comment' => trim((string) ($data['comment'] ?? '')),
             'status' => ReviewStatus::Pending,
         ]);
     }
@@ -51,11 +49,11 @@ class ReviewService
     }
 
     /**
-     * Admin xem tất cả đánh giá (thêm mới: hàm chưa có trong Class Diagram).
+     * Admin xem tất cả đánh giá, lọc theo trạng thái và số sao.
      */
-    public function list(?ReviewStatus $status = null, int $perPage = 15): LengthAwarePaginator
+    public function list(?ReviewStatus $status = null, int $perPage = 15, ?string $ratingFilter = null): LengthAwarePaginator
     {
-        return $this->reviews->list($status, $perPage);
+        return $this->reviews->list($status, $perPage, $ratingFilter);
     }
 
     /**

@@ -5,20 +5,18 @@
 
 @section('content')
 @php
-    $revenueValue = (int) ($revenue ?? $totalRevenue ?? 0);
-    $orderCountValue = (int) ($orderCount ?? $totalOrders ?? 0);
-    $statusMap = is_array($orderCountByStatus ?? null)
-        ? $orderCountByStatus
-        : (is_array($statusCounts ?? null) ? $statusCounts : []);
+    $revenueValue = (int) ($revenue ?? 0);
+    $orderCountValue = (int) ($orderCount ?? 0);
+    $statusMap = is_array($orderCountByStatus ?? null) ? $orderCountByStatus : [];
 
     $pendingCount = (int) ($pendingOrderCount ?? ($statusMap['pending'] ?? 0));
-    $shippingCount = (int) ($statusMap['shipping'] ?? ($statusMap['delivering'] ?? 0));
+    $shippingCount = (int) ($statusMap['shipping'] ?? 0);
     $completedCount = (int) ($statusMap['completed'] ?? 0);
     $cancelledCount = (int) ($statusMap['cancelled'] ?? 0);
 
-    $lowStockCount = isset($lowStockProducts)
-        ? (is_countable($lowStockProducts) ? count($lowStockProducts) : 0)
-        : (int) ($lowStockCount ?? 0);
+    $lowStockCount = isset($lowStockProducts) && is_countable($lowStockProducts)
+        ? count($lowStockProducts)
+        : 0;
 
     $maxStatus = max(1, $pendingCount, $shippingCount, $completedCount, $cancelledCount);
     $hPending = $pendingCount > 0 ? max(16, (int) round(($pendingCount / $maxStatus) * 140)) : 8;
@@ -30,7 +28,6 @@
     $ordersList = $recentOrders ?? collect();
 @endphp
 
-<!-- GET /api/admin/reports/summary -->
 <div class="stats">
     <div class="stat"><small>Tổng doanh thu (đơn hoàn thành)</small><b class="price">{{ number_format($revenueValue, 0, ',', '.') }}₫</b></div>
     <div class="stat"><small>Tổng số đơn hàng</small><b>{{ number_format($orderCountValue, 0, ',', '.') }}</b></div>
@@ -52,20 +49,16 @@
 
     <div class="card">
         <h3>Sản phẩm bán chạy</h3>
-        <!-- GET /api/admin/reports/best-sellers -->
         <table>
             <tr><th>#</th><th>Sản phẩm</th><th class="r">Đã bán</th></tr>
             @forelse ($topProducts as $idx => $item)
                 @php
                     $firstImg = is_iterable($item->images ?? null) ? collect($item->images)->first() : null;
-                    $thumb = $item->thumbnail_url
-                        ?? $item->image_url
-                        ?? optional($firstImg)->url
-                        ?? (optional($firstImg)->path ? asset('storage/' . ltrim($firstImg->path, '/')) : asset('images/product-11.jpg'));
+                    $thumb = optional($firstImg)->url ?? asset('images/product-11.jpg');
                 @endphp
                 <tr>
                     <td>{{ $idx + 1 }}</td>
-                    <td><img src="{{ $thumb }}" alt="{{ $item->name ?? '' }}">{{ $item->name ?? $item->title ?? 'Sản phẩm' }}</td>
+                    <td><img src="{{ $thumb }}" alt="{{ $item->name ?? '' }}">{{ $item->name ?? 'Sản phẩm' }}</td>
                     <td class="r">{{ (int) ($item->sold_count ?? 0) }}</td>
                 </tr>
             @empty
@@ -84,25 +77,22 @@
                 @php
                     $rawStatus = $order->order_status instanceof \BackedEnum
                         ? (string) $order->order_status->value
-                        : (string) ($order->order_status ?? $order->status ?? 'pending');
+                        : (string) ($order->order_status ?? 'pending');
                     $statusInfo = match (strtolower($rawStatus)) {
                         'completed' => ['label' => 'Hoàn thành', 'class' => 'completed'],
-                        'shipping', 'delivering' => ['label' => 'Đang giao', 'class' => 'shipping'],
+                        'shipping' => ['label' => 'Đang giao', 'class' => 'shipping'],
                         'cancelled' => ['label' => 'Đã hủy', 'class' => 'cancelled'],
                         default => ['label' => 'Chờ xử lý', 'class' => 'pending'],
                     };
                     $payRaw = $order->payment_method instanceof \BackedEnum
                         ? (string) $order->payment_method->value
-                        : (string) ($order->payment_method ?? 'COD');
-                    $payText = match (strtolower($payRaw)) {
-                        'bank_transfer', 'transfer', 'vietqr', 'chuyen_khoan' => 'Chuyển khoản',
-                        default => strtoupper($payRaw),
-                    };
-                    $amount = (int) ($order->total_amount ?? $order->total ?? 0);
+                        : (string) ($order->payment_method ?? 'cod');
+                    $payText = $payRaw === 'bank_transfer' ? 'Chuyển khoản' : strtoupper($payRaw);
+                    $amount = (int) ($order->total_amount ?? 0);
                 @endphp
                 <tr>
-                    <td>{{ $order->order_code ?? $order->code ?? ('#' . $order->id) }}</td>
-                    <td>{{ $order->customer_name ?? $order->recipient_name ?? optional($order->user)->full_name ?? optional($order->user)->name ?? 'Khách lẻ' }}</td>
+                    <td>{{ $order->order_code ?? ('#' . $order->id) }}</td>
+                    <td>{{ $order->recipient_name ?? optional($order->user)->full_name ?? 'Khách lẻ' }}</td>
                     <td>{{ $order->created_at ? \Illuminate\Support\Carbon::parse($order->created_at)->format('d/m/Y') : '—' }}</td>
                     <td>{{ $payText }}</td>
                     <td class="r">{{ number_format($amount, 0, ',', '.') }}₫</td>

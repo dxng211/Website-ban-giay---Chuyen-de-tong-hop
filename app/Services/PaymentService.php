@@ -24,13 +24,16 @@ class PaymentService
      */
     public function getQr(Order|int $order): string
     {
-        try {
-            $targetOrder = $order instanceof Order ? $order : $this->orders->findById($order);
+        $target = $order instanceof Order ? $order : $this->orders->findById($order);
 
-            return (string) $this->vietQr->generateQrUrl(
-                (int) $targetOrder->total_amount,
-                (string) $targetOrder->order_code
-            );
+        if (! $target) {
+            throw new PaymentException('Không tìm thấy đơn hàng để tạo mã thanh toán.');
+        }
+
+        try {
+            return $this->vietQr->generateQrUrl((int) $target->total_amount, (string) $target->order_code);
+        } catch (PaymentException $e) {
+            throw $e;
         } catch (Throwable $e) {
             throw new PaymentException('Không thể tạo mã QR thanh toán: ' . $e->getMessage(), 0, $e);
         }

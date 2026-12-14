@@ -11,17 +11,13 @@
 @endphp
 
 <div class="card">
-    <form method="GET" action="{{ url()->current() }}" class="bar" style="gap:10px;flex-wrap:wrap">
-        <input type="text" name="q" value="{{ $currentSearch }}" placeholder="Tìm theo tên / email...">
+    <form method="GET" action="{{ route('admin.users.index') }}" class="bar" id="userFilterForm">
+        <input type="text" name="q" id="userSearchInput" value="{{ $currentSearch }}" placeholder="Tìm theo tên / email...">
         <select name="status" onchange="this.form.submit()">
             <option value="" {{ $currentStatus === '' ? 'selected' : '' }}>Tất cả tài khoản</option>
             <option value="active" {{ $currentStatus === 'active' ? 'selected' : '' }}>Đang hoạt động</option>
-            <option value="locked" {{ in_array($currentStatus, ['locked', 'blocked', 'inactive'], true) ? 'selected' : '' }}>Đã khóa</option>
+            <option value="locked" {{ $currentStatus === 'locked' ? 'selected' : '' }}>Đã khóa</option>
         </select>
-        <button type="submit" class="btn sm">Lọc</button>
-        @if ($currentSearch !== '' || $currentStatus !== '')
-            <a href="{{ url()->current() }}" class="btn sm gray">Xoá bộ lọc</a>
-        @endif
     </form>
 
     <div class="wrap">
@@ -37,50 +33,23 @@
             </tr>
             @forelse ($userItems as $user)
                 @php
-                    $fullName = $user->full_name ?? $user->name ?? 'Người dùng';
+                    $fullName = $user->full_name ?? 'Người dùng';
                     $email = $user->email ?? '—';
-                    $phone = $user->phone ?? $user->phone_number ?? '—';
-
-                    $firstAddress = is_iterable($user->addresses ?? null)
-                        ? collect($user->addresses)->first()
-                        : null;
-
-                    $defaultAddr = $user->default_address
-                        ?? $user->address
-                        ?? (optional($user->defaultAddress)->full_address ?? null)
-                        ?? (optional($user->defaultAddress)->address ?? null)
-                        ?? (optional($firstAddress)->full_address ?? null)
-                        ?? (optional($firstAddress)->address ?? null)
-                        ?? '—';
-
+                    $phone = $user->phone ?: '—';
+                    $defaultAddr = $user->default_address ?: '—';
                     $createdText = $user->created_at
                         ? \Illuminate\Support\Carbon::parse($user->created_at)->format('d/m/Y')
                         : '—';
-
-                    $isLocked = false;
-                    if (isset($user->is_locked)) {
-                        $isLocked = (bool) $user->is_locked;
-                    } elseif (isset($user->is_active)) {
-                        $isLocked = !((bool) $user->is_active);
-                    } elseif (isset($user->status)) {
-                        $st = strtolower((string) ($user->status instanceof \BackedEnum ? $user->status->value : $user->status));
-                        $isLocked = in_array($st, ['locked', 'blocked', 'inactive', 'banned', '0'], true);
-                    }
-
-                    $toggleUrl = null;
-                    if (\Illuminate\Support\Facades\Route::has('admin.users.toggle-lock')) {
-                        $toggleUrl = route('admin.users.toggle-lock', $user);
-                    } elseif (\Illuminate\Support\Facades\Route::has('admin.users.toggleLock')) {
-                        $toggleUrl = route('admin.users.toggleLock', $user);
-                    } elseif (\Illuminate\Support\Facades\Route::has('admin.users.lock')) {
-                        $toggleUrl = route('admin.users.lock', $user);
-                    }
+                    $isLocked = (bool) $user->is_locked;
+                    $actionUrl = $isLocked
+                        ? route('admin.users.unlock', $user->id)
+                        : route('admin.users.lock', $user->id);
                 @endphp
                 <tr>
                     <td>{{ $fullName }}</td>
                     <td>{{ $email }}</td>
-                    <td>{{ $phone ?: '—' }}</td>
-                    <td>{{ $defaultAddr ?: '—' }}</td>
+                    <td>{{ $phone }}</td>
+                    <td>{{ $defaultAddr }}</td>
                     <td>{{ $createdText }}</td>
                     <td>
                         @if ($isLocked)
@@ -90,19 +59,15 @@
                         @endif
                     </td>
                     <td>
-                        @if ($toggleUrl)
-                            <form method="POST" action="{{ $toggleUrl }}" class="inline-form" onsubmit="{{ !$isLocked ? "return confirm('Khóa tài khoản này?');" : '' }}">
-                                @csrf
-                                @method('PATCH')
-                                @if ($isLocked)
-                                    <button type="submit" class="btn sm">Mở khóa</button>
-                                @else
-                                    <button type="submit" class="btn sm gray">Khóa</button>
-                                @endif
-                            </form>
-                        @else
-                            <button type="button" class="btn sm {{ $isLocked ? '' : 'gray' }}">{{ $isLocked ? 'Mở khóa' : 'Khóa' }}</button>
-                        @endif
+                        <form method="POST" action="{{ $actionUrl }}" class="inline-form" @if(! $isLocked) onsubmit="return confirm('Khóa tài khoản này?');" @endif>
+                            @csrf
+                            @method('PATCH')
+                            @if ($isLocked)
+                                <button type="submit" class="btn sm">Mở khóa</button>
+                            @else
+                                <button type="submit" class="btn sm gray">Khóa</button>
+                            @endif
+                        </form>
                     </td>
                 </tr>
             @empty
@@ -114,7 +79,31 @@
     @if (method_exists($userItems, 'links'))
         <div class="pagination-box">{{ $userItems->withQueryString()->links() }}</div>
     @endif
-
-    <p class="hint" style="margin-top:10px">PATCH /api/admin/users/{id}/toggle-lock — tài khoản bị khóa không đăng nhập được. Email không cho sửa.</p>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+    (function () {
+        const input = $('userSearchInput');
+        const form = $('userFilterForm');
+        if (!input || !form) return;
+
+        if (sessionStorage.getItem('admin_users_focus_search') === '1') {
+            sessionStorage.removeItem('admin_users_focus_search');
+            input.focus();
+            const len = input.value.length;
+            input.setSelectionRange(len, len);
+        }
+
+        let timer = null;
+        input.addEventListener('input', function () {
+            clearTimeout(timer);
+            timer = setTimeout(function () {
+                sessionStorage.setItem('admin_users_focus_search', '1');
+                form.submit();
+            }, 400);
+        });
+    })();
+</script>
+@endpush

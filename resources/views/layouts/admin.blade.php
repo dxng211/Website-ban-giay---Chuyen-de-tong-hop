@@ -57,7 +57,19 @@
         .up .rm{position:absolute;top:6px;right:6px;width:22px;height:22px;line-height:20px;text-align:center;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:15px;z-index:2;display:none}.up.has .rm{display:block}
         .fg label.sw{display:inline-block;margin:0 8px 0 8px;font-weight:normal}
         .inline-form{display:inline}
-        .pagination-box{margin-top:14px;display:flex;justify-content:flex-end}
+        .pagination-box{margin-top:16px}
+        .pagination-box nav[aria-label="Pagination Navigation"]{font-size:13px}
+        .pagination-box nav[aria-label="Pagination Navigation"] > div:first-child{display:none}
+        .pagination-box nav[aria-label="Pagination Navigation"] > div:last-child{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+        .pagination-box nav[aria-label="Pagination Navigation"] p{margin:0;color:#777;font-size:13px}
+        .pagination-box nav[aria-label="Pagination Navigation"] span.relative.z-0{display:inline-flex;align-items:center;gap:6px}
+        .pagination-box nav[aria-label="Pagination Navigation"] a,
+        .pagination-box nav[aria-label="Pagination Navigation"] span[aria-disabled="true"] > span,
+        .pagination-box nav[aria-label="Pagination Navigation"] span[aria-current="page"] > span{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;min-width:34px;height:34px;padding:0 8px;border:1px solid #e0e0e0;border-radius:6px;background:#fff;color:#333;font-weight:500;line-height:1;text-decoration:none;transition:all .2s}
+        .pagination-box nav[aria-label="Pagination Navigation"] a:hover{border-color:var(--c);color:var(--c);background:#fff8f7}
+        .pagination-box nav[aria-label="Pagination Navigation"] span[aria-current="page"] > span{background:var(--c);border-color:var(--c);color:#fff;font-weight:600}
+        .pagination-box nav[aria-label="Pagination Navigation"] span[aria-disabled="true"] > span{color:#ccc;background:#fafafa;cursor:not-allowed}
+        .pagination-box svg,.pagination svg,nav[role="navigation"] svg{width:15px!important;height:15px!important;max-width:15px!important;max-height:15px!important;display:block}
     </style>
     @stack('styles')
 </head>
@@ -97,14 +109,10 @@
             </div>
             <div>
                 <i class="fa fa-user-circle"></i> {{ auth()->user()->email ?? 'admin@hucestore.com' }} &nbsp;
-                @if (\Illuminate\Support\Facades\Route::has('logout'))
-                    <form method="POST" action="{{ route('logout') }}" class="inline-form">
-                        @csrf
-                        <button type="submit" class="btn sm dark">Đăng xuất</button>
-                    </form>
-                @else
-                    <a href="{{ url('/admin/login') }}" class="btn sm dark">Đăng xuất</a>
-                @endif
+                <form method="POST" action="{{ route('logout') }}" class="inline-form">
+                    @csrf
+                    <button type="submit" class="btn sm dark">Đăng xuất</button>
+                </form>
             </div>
         </div>
 
@@ -112,6 +120,11 @@
             @if (session('success'))
                 <div class="card" style="padding:12px 18px;border-left:4px solid #27ae60;color:#27ae60;font-weight:500;">
                     {{ session('success') }}
+                </div>
+            @endif
+            @if (session('error'))
+                <div class="card" style="padding:12px 18px;border-left:4px solid #c0392b;color:#c0392b;font-weight:500;">
+                    {{ session('error') }}
                 </div>
             @endif
             @if ($errors->any())

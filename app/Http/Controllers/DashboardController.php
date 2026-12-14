@@ -2,25 +2,27 @@
 
 namespace App\Http\Controllers;
 
-
 use App\Services\StatisticsService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 
 class DashboardController extends Controller
 {
-
     public function __construct(
         private readonly StatisticsService $statisticsService,
     ) {}
 
-    
+    /**
+     * GET /admin/dashboard
+     */
     public function index(): View
     {
         $revenue = $this->statisticsService->getRevenue();
         $orderCount = $this->statisticsService->getOrderCount();
-        $pendingOrdersCount = $this->statisticsService->getPendingOrderCount();
-        $ordersByStatus = $this->statisticsService->getOrderCountByStatus();
+        $pendingOrderCount = $this->statisticsService->getPendingOrderCount();
+        $pendingOrdersCount = $pendingOrderCount;
+        $orderCountByStatus = $this->statisticsService->getOrderCountByStatus();
+        $ordersByStatus = $orderCountByStatus;
         $lowStockProducts = $this->statisticsService->getLowStockProducts();
         $bestSellers = $this->statisticsService->getBestSellers();
         $recentOrders = $this->statisticsService->getRecentOrders();
@@ -28,7 +30,9 @@ class DashboardController extends Controller
         return view('admin.dashboard.index', compact(
             'revenue',
             'orderCount',
+            'pendingOrderCount',
             'pendingOrdersCount',
+            'orderCountByStatus',
             'ordersByStatus',
             'lowStockProducts',
             'bestSellers',
@@ -36,18 +40,25 @@ class DashboardController extends Controller
         ));
     }
 
+    /**
+     * JSON endpoint cho doanh thu
+     */
     public function getRevenue(): JsonResponse
     {
         return response()->json(['data' => $this->statisticsService->getRevenue()]);
     }
 
-
+    /**
+     * JSON endpoint cho tổng số đơn hàng
+     */
     public function getOrderCount(): JsonResponse
     {
         return response()->json(['data' => $this->statisticsService->getOrderCount()]);
     }
 
-
+    /**
+     * JSON endpoint cho sản phẩm bán chạy
+     */
     public function getBestSellers(): JsonResponse
     {
         return response()->json(['data' => $this->statisticsService->getBestSellers()]);

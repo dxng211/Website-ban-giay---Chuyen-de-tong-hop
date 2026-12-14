@@ -6,32 +6,21 @@
 @section('content')
 @php
     $categoryItems = $categories ?? collect();
-    $chartGroups = $sizeCharts ?? $groups ?? collect();
-    $currentGroup = $selectedGroup ?? $group ?? (is_object($chartGroups) ? $chartGroups->first() : (is_array($chartGroups) ? reset($chartGroups) : null));
-    $selectedKey = request('chart_key', data_get($currentGroup, 'chart_key', data_get($currentGroup, 'key', 'shoe_vn')));
-    $chartTitle = data_get($currentGroup, 'chart_name', data_get($currentGroup, 'title', data_get($currentGroup, 'name', 'Bảng hướng dẫn chọn size giày')));
-    $col1Label = data_get($currentGroup, 'size_column_label', data_get($currentGroup, 'col1_label', data_get($currentGroup, 'column_1', 'Size VN/EU')));
-    $col2Label = data_get($currentGroup, 'reference_column_label', data_get($currentGroup, 'col2_label', data_get($currentGroup, 'column_2', 'Chiều dài chân (cm)')));
-    $sizeRows = data_get($currentGroup, 'rows', data_get($currentGroup, 'items', [
-        ['size' => '39', 'range' => '24.0 - 24.5 cm', 'sort' => 1],
-        ['size' => '40', 'range' => '24.5 - 25.0 cm', 'sort' => 2],
-        ['size' => '41', 'range' => '25.0 - 25.5 cm', 'sort' => 3],
-        ['size' => '42', 'range' => '25.5 - 26.0 cm', 'sort' => 4],
-        ['size' => '43', 'range' => '26.0 - 26.5 cm', 'sort' => 5],
-    ]));
+    $chartGroups = $groups ?? collect();
+    $currentGroup = $selectedGroup ?? $chartGroups->first();
+    $selectedKey = (string) ($selectedKey ?? data_get($currentGroup, 'chart_key', ''));
+    $chartTitle = (string) data_get($currentGroup, 'chart_name', '');
+    $col1Label = (string) data_get($currentGroup, 'size_column_label', 'Size');
+    $col2Label = (string) data_get($currentGroup, 'reference_column_label', 'Chiều dài / Ghi chú');
+    $sizeRows = data_get($currentGroup, 'rows', []);
 @endphp
 
 <div class="grid2" style="align-items:start">
-    <!-- categories: /api/admin/categories -->
     <div class="card">
         <div class="bar">
             <h3 style="margin:0">Danh mục</h3>
             <span class="sp"></span>
-            @if (\Illuminate\Support\Facades\Route::has('admin.categories.create'))
-                <a href="{{ route('admin.categories.create') }}" class="btn sm">+ Thêm</a>
-            @else
-                <button type="button" class="btn sm" onclick="openCatModal()">+ Thêm</button>
-            @endif
+            <button type="button" class="btn sm" onclick="editCat()">+ Thêm</button>
         </div>
         <div class="wrap">
             <table>
@@ -47,28 +36,29 @@
                 <tbody id="ct">
                     @forelse ($categoryItems as $cat)
                         @php
-                            $groupVal = $cat->type ?? $cat->group_type ?? $cat->group ?? 'shoe';
-                            $groupText = $groupVal instanceof \BackedEnum ? $groupVal->value : (string) $groupVal;
-                            $sizeChartKey = $cat->size_chart_key ?? $cat->chart_key ?? $cat->size_group ?? '';
+                            $groupText = $cat->group_type instanceof \BackedEnum ? $cat->group_type->value : (string) $cat->group_type;
+                            $sizeChartKey = (string) ($cat->size_chart_key ?? '');
+                            $catPayload = [
+                                'id' => $cat->id,
+                                'name' => $cat->name,
+                                'group_type' => $groupText,
+                                'slug' => $cat->slug,
+                                'size_chart_key' => $sizeChartKey,
+                                'update_url' => route('admin.categories.update', $cat->id),
+                            ];
                         @endphp
                         <tr>
-                            <td>{{ $cat->name ?? $cat->title }}</td>
+                            <td>{{ $cat->name }}</td>
                             <td>{{ $groupText }}</td>
-                            <td>{{ $cat->slug ?? '' }}</td>
-                            <td>{{ $sizeChartKey ?: '—' }}</td>
+                            <td>{{ $cat->slug }}</td>
+                            <td>{{ $sizeChartKey !== '' ? $sizeChartKey : '—' }}</td>
                             <td>
-                                @if (\Illuminate\Support\Facades\Route::has('admin.categories.edit'))
-                                    <a href="{{ route('admin.categories.edit', $cat) }}" class="btn sm">Sửa</a>
-                                @else
-                                    <button type="button" class="btn sm" onclick="openCatModal({{ \Illuminate\Support\Js::from(['name' => $cat->name, 'group' => $groupText, 'slug' => $cat->slug, 'key' => $sizeChartKey]) }})">Sửa</button>
-                                @endif
-                                @if (\Illuminate\Support\Facades\Route::has('admin.categories.destroy'))
-                                    <form method="POST" action="{{ route('admin.categories.destroy', $cat) }}" class="inline-form" onsubmit="return confirm('Xóa danh mục này?');">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn sm gray">Xóa</button>
-                                    </form>
-                                @endif
+                                <button type="button" class="btn sm" onclick='editCat(@json($catPayload))'>Sửa</button>
+                                <form method="POST" action="{{ route('admin.categories.destroy', $cat->id) }}" class="inline-form" onsubmit="return confirm('Xóa danh mục này?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn sm gray">Xóa</button>
+                                </form>
                             </td>
                         </tr>
                     @empty
@@ -77,39 +67,26 @@
                 </tbody>
             </table>
         </div>
-        <p class="hint" style="margin-top:10px">Nhóm bảng size = trống: danh mục không cần bảng size, nút "Hướng dẫn chọn size" bị ẩn ở website.</p>
     </div>
 
-    <!-- size_chart_groups + size_charts -->
     <div class="card">
         <div class="bar">
             <h3 style="margin:0">Bảng quy đổi size</h3>
             <span class="sp"></span>
-            @if (\Illuminate\Support\Facades\Route::has('admin.size-charts.create'))
-                <a href="{{ route('admin.size-charts.create') }}" class="btn sm">+ Nhóm mới</a>
-            @else
-                <button type="button" class="btn sm" onclick="openM('gm')">+ Nhóm mới</button>
-            @endif
+            <button type="button" class="btn sm" onclick="openM('gm')">+ Nhóm mới</button>
         </div>
 
-        <form id="sizeChartForm" method="POST" action="{{ \Illuminate\Support\Facades\Route::has('admin.size-charts.update') ? route('admin.size-charts.update', $selectedKey) : '#' }}">
+        <form id="sizeChartForm" method="POST" action="{{ $selectedKey !== '' ? route('admin.size-charts.update', $selectedKey) : '#' }}">
             @csrf
-            @if (\Illuminate\Support\Facades\Route::has('admin.size-charts.update'))
-                @method('PUT')
-            @endif
+            @method('PUT')
 
             <div class="fg">
                 <label>Nhóm bảng size (chart_key)</label>
-                <select id="gs" name="chart_key" onchange="window.location.href='{{ url()->current() }}?chart_key='+encodeURIComponent(this.value)">
-                    @if (!empty($chartGroups) && count($chartGroups) > 0)
-                        @foreach ($chartGroups as $grp)
-                            @php $k = data_get($grp, 'chart_key', data_get($grp, 'key')); @endphp
-                            <option value="{{ $k }}" {{ (string) $selectedKey === (string) $k ? 'selected' : '' }}>{{ $k }}</option>
-                        @endforeach
-                    @else
-                        <option value="shoe_vn" {{ $selectedKey === 'shoe_vn' ? 'selected' : '' }}>shoe_vn</option>
-                        <option value="sock_vn" {{ $selectedKey === 'sock_vn' ? 'selected' : '' }}>sock_vn</option>
-                    @endif
+                <select id="gs" name="chart_key" onchange="window.location.href='{{ route('admin.categories.index') }}?chart_key='+encodeURIComponent(this.value)">
+                    @foreach ($chartGroups as $grp)
+                        @php $k = (string) data_get($grp, 'chart_key', ''); @endphp
+                        <option value="{{ $k }}" {{ $selectedKey === $k ? 'selected' : '' }}>{{ $k }}</option>
+                    @endforeach
                 </select>
             </div>
             <div class="fg">
@@ -128,9 +105,9 @@
                     <tbody id="sc">
                         @foreach ($sizeRows as $i => $row)
                             <tr>
-                                <td><input name="rows[{{ $i }}][size_label]" value="{{ data_get($row, 'size_label', data_get($row, 'size', data_get($row, 'label', ''))) }}" oninput="prev()"></td>
-                                <td><input name="rows[{{ $i }}][reference_value]" value="{{ data_get($row, 'reference_value', data_get($row, 'range', data_get($row, 'value', ''))) }}" oninput="prev()"></td>
-                                <td><input type="number" name="rows[{{ $i }}][sort_order]" value="{{ data_get($row, 'sort_order', data_get($row, 'sort', $i + 1)) }}" oninput="prev()"></td>
+                                <td><input name="rows[{{ $i }}][size_label]" value="{{ data_get($row, 'size', data_get($row, 'size_label', '')) }}" oninput="prev()"></td>
+                                <td><input name="rows[{{ $i }}][reference_value]" value="{{ data_get($row, 'range', data_get($row, 'reference_value', '')) }}" oninput="prev()"></td>
+                                <td><input type="number" name="rows[{{ $i }}][sort_order]" value="{{ data_get($row, 'sort', data_get($row, 'sort_order', $i + 1)) }}" oninput="prev()"></td>
                                 <td><button type="button" class="btn sm gray" onclick="this.closest('tr').remove();prev()">×</button></td>
                             </tr>
                         @endforeach
@@ -139,21 +116,116 @@
             </div>
             <br>
             <button type="button" class="btn sm dark" onclick="addR()">+ Thêm dòng</button>
-            <button type="{{ \Illuminate\Support\Facades\Route::has('admin.size-charts.update') ? 'submit' : 'button' }}" class="btn sm" onclick="{{ \Illuminate\Support\Facades\Route::has('admin.size-charts.update') ? '' : "toast('Đã lưu nhóm bảng size')" }}">Lưu nhóm &amp; bảng</button>
-            <p class="hint" style="margin-top:10px">Cột 2 là chuỗi tự do: "24.0 - 24.5 cm", "42 - 43"... Sửa bảng áp dụng cho mọi danh mục dùng chung nhóm này.</p>
+            <button type="submit" class="btn sm">Lưu nhóm &amp; bảng</button>
         </form>
     </div>
 </div>
 
-<!-- Preview -->
 <div class="card">
     <h3>Xem trước pop-up trên website</h3>
     <table id="pv"></table>
 </div>
 
+<div class="modal" id="cm">
+    <div class="mc" style="max-width:440px">
+        <span class="x" onclick="closeM('cm')">&times;</span>
+        <h3 id="cmt">Danh mục</h3>
+        <form id="cf" method="POST" action="{{ route('admin.categories.store') }}">
+            @csrf
+            <input type="hidden" name="_method" id="cm_method" value="POST" disabled>
+            <div class="fg">
+                <label>Tên *</label>
+                <input id="cn" name="name" required>
+            </div>
+            <div class="fg">
+                <label>Nhóm *</label>
+                <select id="cg" name="group_type">
+                    <option value="shoe">Giày (shoe)</option>
+                    <option value="accessory">Phụ kiện (accessory)</option>
+                </select>
+            </div>
+            <div class="fg">
+                <label>Slug *</label>
+                <input id="cs" name="slug" required>
+            </div>
+            <div class="fg">
+                <label>Nhóm bảng size</label>
+                <select id="ck" name="size_chart_key">
+                    <option value="">— Không cần bảng size —</option>
+                    @foreach ($chartGroups as $grp)
+                        @php $k = (string) data_get($grp, 'chart_key', ''); @endphp
+                        <option value="{{ $k }}">{{ $k }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <button type="submit" class="btn">Lưu</button>
+        </form>
+    </div>
+</div>
+
+<div class="modal" id="gm">
+    <div class="mc" style="max-width:440px">
+        <span class="x" onclick="closeM('gm')">&times;</span>
+        <h3>Tạo nhóm bảng size</h3>
+        <form method="POST" action="{{ route('admin.size-charts.store') }}">
+            @csrf
+            <div class="fg">
+                <label>Mã nhóm (chart_key) *</label>
+                <input id="nk" name="chart_key" placeholder="vd: sock_vn" pattern="[a-z0-9_]+" required>
+            </div>
+            <div class="fg">
+                <label>Tên bảng *</label>
+                <input id="nn" name="chart_name" placeholder="Bảng hướng dẫn chọn size tất" required>
+            </div>
+            <div class="row2">
+                <div class="fg"><label>Tên cột 1 *</label><input id="n1" name="size_column_label" placeholder="Size" required></div>
+                <div class="fg"><label>Tên cột 2 *</label><input id="n2" name="reference_column_label" placeholder="Size giày tương ứng" required></div>
+            </div>
+            <button type="submit" class="btn">Tạo nhóm</button>
+        </form>
+    </div>
+</div>
+@endsection
+
 @push('scripts')
 <script>
-    const el = id => document.getElementById(id);
+    const storeCategoryUrl = @json(route('admin.categories.store'));
+
+    function editCat(cat = null) {
+        const form = $('cf');
+        const methodInput = $('cm_method');
+        if (cat) {
+            $('cmt').textContent = 'Sửa danh mục';
+            form.action = cat.update_url;
+            methodInput.disabled = false;
+            methodInput.value = 'PUT';
+            $('cn').value = cat.name || '';
+            $('cg').value = cat.group_type || 'shoe';
+            $('cs').value = cat.slug || '';
+            $('ck').value = cat.size_chart_key || '';
+        } else {
+            $('cmt').textContent = 'Thêm danh mục';
+            form.action = storeCategoryUrl;
+            methodInput.disabled = true;
+            methodInput.value = 'POST';
+            $('cn').value = '';
+            $('cg').value = 'shoe';
+            $('cs').value = '';
+            $('ck').value = '';
+        }
+        openM('cm');
+    }
+
+    $('cn').addEventListener('input', function () {
+        if ($('cm_method').disabled) {
+            $('cs').value = this.value
+                .toLowerCase()
+                .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+    });
 
     function esc(s) {
         return String(s ?? '')
@@ -173,38 +245,35 @@
     }
 
     function hd() {
-        if (el('h1') && el('gl1')) el('h1').textContent = el('gl1').value;
-        if (el('h2') && el('gl2')) el('h2').textContent = el('gl2').value;
+        if ($('h1') && $('gl1')) $('h1').textContent = $('gl1').value;
+        if ($('h2') && $('gl2')) $('h2').textContent = $('gl2').value;
     }
 
     function prev() {
-        const sc = el('sc');
-        const pv = el('pv');
+        const sc = $('sc');
+        const pv = $('pv');
         if (!sc || !pv) return;
 
-        const title = esc(el('gn')?.value || '');
-        const c1 = esc(el('gl1')?.value || '');
-        const c2 = esc(el('gl2')?.value || '');
+        const title = esc($('gn')?.value || '');
+        const c1 = esc($('gl1')?.value || '');
+        const c2 = esc($('gl2')?.value || '');
 
         const rs = [...sc.rows]
             .map(r => {
                 const inputs = r.querySelectorAll('input');
-                return {
-                    s: (inputs[0]?.value || '').trim(),
-                    v: (inputs[1]?.value || '').trim(),
-                };
+                return { s: (inputs[0]?.value || '').trim(), v: (inputs[1]?.value || '').trim() };
             })
             .filter(item => item.s !== '' || item.v !== '');
 
         const bodyHtml = rs.length
             ? rs.map(item => `<tr><td>${esc(item.s)}</td><td>${esc(item.v)}</td></tr>`).join('')
-            : `<tr><td colspan="2" style="text-align:center;color:#999">Chưa có dòng size nào.</td></tr>`;
+            : '<tr><td colspan="2" style="text-align:center;color:#999">Chưa có dòng size nào.</td></tr>';
 
         pv.innerHTML = `<caption style="text-align:left;font-weight:600;color:#333;padding-bottom:8px">${title}</caption><thead><tr><th>${c1}</th><th>${c2}</th></tr></thead><tbody>${bodyHtml}</tbody>`;
     }
 
     function addR() {
-        const sc = el('sc');
+        const sc = $('sc');
         if (!sc) return;
         sc.insertAdjacentHTML('beforeend', rowH(sc.rows.length));
         prev();
@@ -220,4 +289,3 @@
     prev();
 </script>
 @endpush
-@endsection

@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Exceptions\InsufficientException;
 use App\Models\Cart;
 use App\Repositories\CartRepository;
 use App\Repositories\ProductRepository;
@@ -23,21 +22,35 @@ class CartService
      */
     public function getMine(?int $userId, ?string $guestToken): ?Cart
     {
+        // TODO: $this->carts->findByUserOrSession(...); tính Subtotal, Total
         $cart = $this->carts->findByUserOrSession($userId, $guestToken);
 
-        if (!$cart) {
+        if (! $cart) {
             return null;
         }
 
-        $subtotal = 0;
-        foreach ($cart->items ?? [] as $item) {
-            $price = (int) ($item->product->price ?? $item->variant->price ?? $item->price ?? 0);
-            $qty = (int) ($item->quantity ?? 0);
-            $subtotal += $price * $qty;
+        $total = 0;
+        $totalQuantity = 0;
+
+        foreach ($cart->items as $item) {
+            $product = $item->variant?->product;
+            $unitPrice = 0;
+
+            if ($product) {
+                $hasDiscount = $product->sale_price && $product->sale_price > 0 && $product->sale_price < $product->base_price;
+                $unitPrice = (int) ($hasDiscount ? $product->sale_price : $product->base_price);
+            }
+
+            $subtotal = $unitPrice * (int) $item->quantity;
+            $item->setAttribute('unit_price', $unitPrice);
+            $item->setAttribute('subtotal', $subtotal);
+
+            $total += $subtotal;
+            $totalQuantity += (int) $item->quantity;
         }
 
-        $cart->setAttribute('subtotal', $subtotal);
-        $cart->setAttribute('total', $subtotal);
+        $cart->setAttribute('total', $total);
+        $cart->setAttribute('total_quantity', $totalQuantity);
 
         return $cart;
     }
@@ -47,29 +60,29 @@ class CartService
      */
     public function addItem(?int $userId, ?string $guestToken, int $variantId, int $quantity): Cart
     {
-        $quantity = max(1, $quantity);
-        $availableStock = (int) $this->products->checkStock($variantId);
-
+        // TODO: $this->products->checkStock($variantId); (số đã có trong giỏ + quantity) > tồn kho -> throw InsufficientException
+        // TODO: chưa có giỏ -> $this->carts->createCart(...); $this->carts->saveItem(...)
+        $stock = $this->products->checkStock($variantId);
         $cart = $this->carts->findByUserOrSession($userId, $guestToken);
+
         $existingQty = 0;
-
-        if ($cart && !empty($cart->items)) {
-            $existingItem = $cart->items->firstWhere('product_variant_id', $variantId)
-                ?? $cart->items->firstWhere('variant_id', $variantId);
-            $existingQty = (int) ($existingItem->quantity ?? 0);
+        if ($cart) {
+            $existingItem = $cart->items->firstWhere('product_variant_id', $variantId);
+            $existingQty = $existingItem ? (int) $existingItem->quantity : 0;
         }
 
-        if (($existingQty + $quantity) > $availableStock) {
-            throw new InsufficientException('Số lượng vượt quá tồn kho hiện có.');
+        $newQty = $existingQty + $quantity;
+        if ($stock <= 0 || $newQty > $stock) {
+            throw new \DomainException("Số lượng đặt vượt quá tồn kho hiện có (còn {$stock} sản phẩm).");
         }
 
-        if (!$cart) {
+        if (! $cart) {
             $cart = $this->carts->createCart($userId, $guestToken);
         }
 
-        $this->carts->saveItem($cart->id, $variantId, $existingQty + $quantity);
+        $this->carts->saveItem($cart, $variantId, $newQty);
 
-        return $this->getMine($userId, $guestToken) ?? $cart;
+        return $this->getMine($userId, $guestToken);
     }
 
     /**
@@ -77,32 +90,22 @@ class CartService
      */
     public function updateItem(?int $userId, ?string $guestToken, int $itemId, int $quantity): Cart
     {
+        // TODO: kiểm tra tồn kho rồi $this->carts->saveItem(...)
         $cart = $this->carts->findByUserOrSession($userId, $guestToken);
+        $item = $cart?->items->firstWhere('id', $itemId);
 
-        if (!$cart) {
-            throw new InsufficientException('Không tìm thấy giỏ hàng.');
+        if (! $cart || ! $item) {
+            throw new \DomainException('Không tìm thấy sản phẩm trong giỏ hàng.');
         }
 
-        $item = $cart->items->firstWhere('id', $itemId);
-        if (!$item) {
-            throw new InsufficientException('Không tìm thấy sản phẩm trong giỏ hàng.');
+        $stock = $this->products->checkStock((int) $item->product_variant_id);
+        if ($quantity > $stock) {
+            throw new \DomainException("Số lượng tối đa có thể đặt cho phân loại này là {$stock}.");
         }
 
-        if ($quantity <= 0) {
-            $this->carts->removeItem($cart->id, $itemId);
-            return $this->getMine($userId, $guestToken) ?? $cart;
-        }
+        $this->carts->saveItem($cart, (int) $item->product_variant_id, $quantity);
 
-        $variantId = (int) ($item->product_variant_id ?? $item->variant_id ?? 0);
-        $availableStock = (int) $this->products->checkStock($variantId);
-
-        if ($quantity > $availableStock) {
-            throw new InsufficientException('Số lượng vượt quá tồn kho hiện có.');
-        }
-
-        $this->carts->saveItem($cart->id, $variantId, $quantity);
-
-        return $this->getMine($userId, $guestToken) ?? $cart;
+        return $this->getMine($userId, $guestToken);
     }
 
     /**
@@ -110,13 +113,14 @@ class CartService
      */
     public function removeItem(?int $userId, ?string $guestToken, int $itemId): Cart
     {
+        // TODO: $this->carts->removeItem(...)
         $cart = $this->carts->findByUserOrSession($userId, $guestToken);
 
         if ($cart) {
-            $this->carts->removeItem($cart->id, $itemId);
+            $this->carts->removeItem($cart, $itemId);
         }
 
-        return $this->getMine($userId, $guestToken) ?? $cart;
+        return $this->getMine($userId, $guestToken) ?? new Cart;
     }
 
     /**
@@ -124,42 +128,46 @@ class CartService
      */
     public function mergeCart(int $userId, ?string $guestToken): void
     {
-        if (!$guestToken) {
+        // TODO: chưa có giỏ user -> gán user_id cho giỏ Guest; đã có -> cộng số lượng cùng biến thể (không vượt tồn kho)
+        // TODO: xóa giỏ Guest sau khi gộp
+        if (! $guestToken) {
             return;
         }
 
         $guestCart = $this->carts->findByUserOrSession(null, $guestToken);
-        if (!$guestCart) {
+        if (! $guestCart || $guestCart->items->isEmpty()) {
+            if ($guestCart) {
+                $this->carts->deleteCart($guestCart);
+            }
+
             return;
         }
 
         $userCart = $this->carts->findByUserOrSession($userId, null);
 
-        if (!$userCart) {
-            $guestCart->user_id = $userId;
-            $guestCart->session_token = null;
-            $guestCart->save();
+        if (! $userCart) {
+            $guestCart->update([
+                'user_id' => $userId,
+                'session_token' => null,
+            ]);
+
             return;
         }
 
-        foreach ($guestCart->items ?? [] as $item) {
-            $variantId = (int) ($item->product_variant_id ?? $item->variant_id ?? 0);
-            $guestQty = (int) ($item->quantity ?? 0);
-            if ($variantId <= 0 || $guestQty <= 0) {
+        foreach ($guestCart->items as $guestItem) {
+            $variantId = (int) $guestItem->product_variant_id;
+            $stock = $this->products->checkStock($variantId);
+
+            if ($stock <= 0) {
                 continue;
             }
 
-            $availableStock = (int) $this->products->checkStock($variantId);
-            $existingItem = $userCart->items->firstWhere('product_variant_id', $variantId)
-                ?? $userCart->items->firstWhere('variant_id', $variantId);
-            $currentQty = (int) ($existingItem->quantity ?? 0);
-            $mergedQty = min($availableStock, $currentQty + $guestQty);
+            $existing = $userCart->items->firstWhere('product_variant_id', $variantId);
+            $mergedQty = min($stock, ($existing ? (int) $existing->quantity : 0) + (int) $guestItem->quantity);
 
-            if ($mergedQty > 0) {
-                $this->carts->saveItem($userCart->id, $variantId, $mergedQty);
-            }
+            $this->carts->saveItem($userCart, $variantId, $mergedQty);
         }
 
-        $this->carts->deleteCart($guestCart->id);
+        $this->carts->deleteCart($guestCart);
     }
 }

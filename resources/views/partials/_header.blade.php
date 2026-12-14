@@ -33,6 +33,13 @@
                     <li>
                         <a href="{{ route('account') }}" class="{{ request()->routeIs('account*') ? 'active' : '' }}">Tài khoản</a>
                     </li>
+                    @if(auth()->check() && auth()->user()->isAdmin())
+                        <li>
+                            <a href="{{ route('admin.dashboard') }}" style="color:#ff523b;font-weight:600;">
+                                <i class="fa fa-tachometer"></i> Dashboard
+                            </a>
+                        </li>
+                    @endif
                 </ul>
             </nav>
 

@@ -24,13 +24,24 @@ class ProductService
     ) {}
 
     /**
-     * Dữ liệu trang chủ (thêm mới: hàm chưa có trong Class Diagram).
+     * Dữ liệu trang chủ.
      */
-    public function getHomeData(int $limit = 8): array
+    public function getHomeData(int $limit = 4): array
     {
+        $bestSellers = $this->products->getBestSellers($limit);
+        $newestProducts = $this->products->getNewest($limit);
+
+        $featuredCategories = Category::query()
+            ->orderBy('id')
+            ->limit(3)
+            ->get();
+
         return [
-            'bestSellers' => $this->products->getBestSellers($limit),
-            'newest' => $this->products->getNewest($limit),
+            'featuredCategories' => $featuredCategories,
+            'bestSellerProducts' => $bestSellers,
+            'newestProducts' => $newestProducts,
+            'bestSellers' => $bestSellers,
+            'newest' => $newestProducts,
         ];
     }
 
@@ -43,17 +54,22 @@ class ProductService
     }
 
     /**
-     * Chi tiết sản phẩm (UC04, Seq01), kèm sản phẩm liên quan.
+     * Lấy danh sách size giày đang còn hàng (phục vụ bộ lọc trang Giày).
      */
-    public function getById(int $id): Product
+    public function getInStockShoeSizes(): array
     {
-        $product = $this->products->findWithSizes($id);
+        return $this->products->getInStockShoeSizes();
+    }
 
-        if (!$product) {
-            throw (new ModelNotFoundException())->setModel(Product::class, [$id]);
-        }
-
-        return $product;
+    /**
+     * Lấy danh sách danh mục phụ kiện (phục vụ bộ lọc trang Phụ kiện).
+     */
+    public function getAccessoryCategories(): Collection
+    {
+        return Category::query()
+            ->where('group_type', 'accessory')
+            ->orderBy('name')
+            ->get();
     }
 
     /**
@@ -65,20 +81,35 @@ class ProductService
     }
 
     /**
+     * Chi tiết sản phẩm (UC04, Seq01), kèm sản phẩm liên quan.
+     */
+    public function getById(int $id, bool $onlyActive = true): Product
+    {
+        $product = $this->products->findWithSizes($id, $onlyActive);
+
+        if (! $product) {
+            throw (new ModelNotFoundException)->setModel(Product::class, [$id]);
+        }
+
+        $product->setRelation('relatedProducts', $this->products->getRelated($product, 4));
+
+        return $product;
+    }
+
+    /**
      * Admin thêm sản phẩm (Seq06): lưu ảnh, mở Transaction, lưu sản phẩm và các size.
      */
     public function create(array $data): Product
     {
-        $imagePath = $this->storeImage($data['image'] ?? null);
+        $uploadedPaths = $this->storeUploadedImages($data);
 
         try {
-            return DB::transaction(function () use ($data, $imagePath) {
+            return DB::transaction(function () use ($data, $uploadedPaths) {
                 $payload = $data;
                 unset($payload['variants'], $payload['has_sizes'], $payload['stock_quantity']);
 
-                if ($imagePath !== null) {
-                    $payload['image'] = $imagePath;
-                    $payload['images'] = [$imagePath];
+                if (! empty($uploadedPaths)) {
+                    $payload['images'] = $uploadedPaths;
                 }
 
                 $variants = $this->resolveVariants($data);
@@ -86,7 +117,9 @@ class ProductService
                 return $this->products->saveProductAndVariants($payload, $variants);
             });
         } catch (Throwable $e) {
-            $this->deleteImage($imagePath);
+            foreach ($uploadedPaths as $path) {
+                $this->deleteImage($path);
+            }
             throw new TransactionFailedException('Không thể tạo sản phẩm: ' . $e->getMessage(), 0, $e);
         }
     }
@@ -96,21 +129,17 @@ class ProductService
      */
     public function update(int $id, array $data): Product
     {
-        $existing = $this->getById($id);
-        $oldImage = $existing->image ?? null;
-        $newImagePath = $this->storeImage($data['image'] ?? null);
+        $existing = $this->getById($id, false);
+        $oldImagePaths = $existing->images->pluck('image_url')->all();
+        $newUploadedPaths = $this->storeUploadedImages($data);
 
         try {
-            $product = DB::transaction(function () use ($id, $data, $newImagePath, $oldImage) {
+            $product = DB::transaction(function () use ($id, $data, $newUploadedPaths) {
                 $payload = $data;
                 unset($payload['variants'], $payload['has_sizes'], $payload['stock_quantity']);
 
-                $resolvedImage = $newImagePath ?? $oldImage;
-                if ($resolvedImage !== null) {
-                    $payload['image'] = $resolvedImage;
-                    if ($newImagePath !== null) {
-                        $payload['images'] = [$newImagePath];
-                    }
+                if (! empty($newUploadedPaths)) {
+                    $payload['images'] = $newUploadedPaths;
                 }
 
                 $variants = $this->resolveVariants($data);
@@ -118,13 +147,19 @@ class ProductService
                 return $this->products->saveProductAndVariants($payload, $variants, $id);
             });
 
-            if ($newImagePath !== null && $oldImage && $oldImage !== $newImagePath) {
-                $this->deleteImage($oldImage);
+            if (! empty($newUploadedPaths)) {
+                foreach ($oldImagePaths as $oldPath) {
+                    if (! in_array($oldPath, $newUploadedPaths, true)) {
+                        $this->deleteImage($oldPath);
+                    }
+                }
             }
 
             return $product;
         } catch (Throwable $e) {
-            $this->deleteImage($newImagePath);
+            foreach ($newUploadedPaths as $path) {
+                $this->deleteImage($path);
+            }
             throw new TransactionFailedException('Không thể cập nhật sản phẩm: ' . $e->getMessage(), 0, $e);
         }
     }
@@ -135,7 +170,7 @@ class ProductService
             ? filter_var($data['has_sizes'], FILTER_VALIDATE_BOOLEAN)
             : true;
 
-        if (!$hasSizes) {
+        if (! $hasSizes) {
             return [[
                 'size' => 'Mặc định',
                 'sku' => ($data['sku'] ?? 'PRD') . '-DEFAULT',
@@ -143,7 +178,7 @@ class ProductService
             ]];
         }
 
-        if (!empty($data['variants']) && is_array($data['variants'])) {
+        if (! empty($data['variants']) && is_array($data['variants'])) {
             return array_values(array_filter(
                 $data['variants'],
                 fn ($v) => is_array($v) && trim((string) ($v['size'] ?? '')) !== ''
@@ -158,7 +193,7 @@ class ProductService
      */
     public function updateStock(int $id, array $stocks): void
     {
-        $this->getById($id);
+        $this->getById($id, false);
 
         $sanitized = [];
         foreach ($stocks as $variantId => $qty) {
@@ -173,22 +208,47 @@ class ProductService
      */
     public function close(int $id): void
     {
-        $this->getById($id);
+        $this->getById($id, false);
         $this->products->softDelete($id);
+    }
+
+    private function storeUploadedImages(array $data): array
+    {
+        $paths = [];
+
+        if (! empty($data['image'])) {
+            $main = $this->storeImage($data['image']);
+            if ($main !== null) {
+                $paths[] = $main;
+            }
+        }
+
+        if (! empty($data['images']) && is_array($data['images'])) {
+            foreach ($data['images'] as $img) {
+                $p = $this->storeImage($img);
+                if ($p !== null) {
+                    $paths[] = $p;
+                }
+            }
+        }
+
+        return array_slice($paths, 0, 5);
     }
 
     private function storeImage(mixed $file): ?string
     {
-        if (!$file instanceof UploadedFile) {
+        if (! $file instanceof UploadedFile) {
             return is_string($file) && $file !== '' ? $file : null;
         }
 
-        return $file->store('products', 'public');
+        $storedPath = $file->store('products', 'public');
+
+        return $storedPath ? 'storage/' . $storedPath : null;
     }
 
     private function deleteImage(?string $path): void
     {
-        if ($path && !str_starts_with($path, 'http') && Storage::disk('public')->exists($path)) {
+        if ($path && ! str_starts_with($path, 'http') && Storage::disk('public')->exists($path)) {
             Storage::disk('public')->delete($path);
         }
     }

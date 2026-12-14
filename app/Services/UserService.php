@@ -17,7 +17,7 @@ class UserService
      */
     public function getById(int $id): User
     {
-        return User::findOrFail($id);
+        return User::query()->findOrFail($id);
     }
 
     /**
@@ -25,39 +25,42 @@ class UserService
      */
     public function update(int $id, array $data): User
     {
-        $user = $this->getById($id);
+        $user = User::query()->findOrFail($id);
 
-        unset($data['email']);
+        $user->update([
+            'full_name' => $data['full_name'],
+            'phone' => $data['phone'] ?? null,
+            'default_address' => $data['default_address'] ?? null,
+        ]);
 
-        $user->fill(array_intersect_key($data, array_flip([
-            'name',
-            'phone',
-            'address',
-        ])));
-        $user->save();
-
-        return $user->fresh();
+        return $user->refresh();
     }
 
     /**
-     * Đổi mật khẩu.
+     * Đổi mật khẩu. Hỗ trợ truyền User hoặc user id + currentPassword.
      */
-    public function changePassword(int $id, string $currentPassword, string $newPassword): void
+    public function changePassword(User|int $userOrId, string $newOrCurrentPassword, ?string $newPassword = null): void
     {
-        $user = $this->getById($id);
-
-        if (!Hash::check($currentPassword, (string) $user->password)) {
-            throw ValidationException::withMessages([
-                'current_password' => 'Mật khẩu hiện tại không chính xác.',
-            ]);
+        if ($userOrId instanceof User) {
+            $user = $userOrId;
+            $passwordToSave = $newOrCurrentPassword;
+        } else {
+            $user = $this->getById($userOrId);
+            if (! Hash::check($newOrCurrentPassword, (string) $user->password)) {
+                throw ValidationException::withMessages([
+                    'current_password' => 'Mật khẩu hiện tại không chính xác.',
+                ]);
+            }
+            $passwordToSave = (string) $newPassword;
         }
 
-        $user->password = $newPassword;
-        $user->save();
+        $user->update([
+            'password' => $passwordToSave,
+        ]);
     }
 
     /**
-     * Khóa tài khoản (Admin).
+     * Khóa tài khoản (Admin). Không cho Admin tự khóa chính mình.
      */
     public function lockAccount(int $id): void
     {

@@ -17,7 +17,7 @@ class CategoryService
      */
     public function list(): Collection
     {
-        return Category::all();
+        return Category::query()->orderBy('name')->get();
     }
 
     /**
@@ -25,9 +25,12 @@ class CategoryService
      */
     public function getSizeChart(string $chartKey): ?SizeChartGroup
     {
-        return Cache::remember("size_chart_{$chartKey}", now()->addMinutes(30), function () use ($chartKey) {
-            return SizeChartGroup::with('sizeCharts')->find($chartKey)
-                ?? SizeChartGroup::with('sizeCharts')->where('chart_key', $chartKey)->first();
-        });
+        return Cache::remember(
+            "size_chart_group:{$chartKey}",
+            now()->addHours(12),
+            fn () => SizeChartGroup::with([
+                'sizeCharts' => fn ($q) => $q->orderBy('sort_order')->orderBy('id'),
+            ])->find($chartKey)
+        );
     }
 }

@@ -16,7 +16,7 @@ class ReviewRepository
      */
     public function save(array $data): Review
     {
-        // TODO: Review::create($data)
+        return Review::create($data);
     }
 
     /**
@@ -24,36 +24,31 @@ class ReviewRepository
      */
     public function listByProduct(int $productId, ?int $rating = null, int $perPage = 5): LengthAwarePaginator
     {
-        // TODO: Review::approved()->...
+        return Review::query()
+            ->with('user')
+            ->where('product_id', $productId)
+            ->where('status', ReviewStatus::Approved)
+            ->when($rating && $rating >= 1 && $rating <= 5, fn ($q) => $q->where('rating', $rating))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate($perPage);
     }
 
     /**
-     * Danh sách cho Admin, lọc theo trạng thái - thêm mới: hàm chưa có trong Class Diagram.
+     * Danh sách cho Admin, lọc theo trạng thái và số sao.
      */
-    /**
-     * Danh sách cho Admin, lọc theo trạng thái - thêm mới: hàm chưa có trong Class Diagram.
-     */
-    public function list(?ReviewStatus $status = null, int $perPage = 15): LengthAwarePaginator
+    public function list(?ReviewStatus $status = null, int $perPage = 15, ?string $ratingFilter = null): LengthAwarePaginator
     {
-        $query = \App\Models\Review::query();
-
-        $relations = [];
-        if (method_exists(\App\Models\Review::class, 'user')) {
-            $relations[] = 'user';
-        }
-        if (method_exists(\App\Models\Review::class, 'product')) {
-            $relations[] = 'product';
-        }
-        if (!empty($relations)) {
-            $query->with($relations);
-        }
+        $query = Review::query()->with(['user', 'product', 'order']);
 
         if ($status !== null) {
-            $column = \Illuminate\Support\Facades\Schema::hasColumn('reviews', 'status')
-                ? 'status'
-                : (\Illuminate\Support\Facades\Schema::hasColumn('reviews', 'review_status') ? 'review_status' : 'status');
+            $query->where('status', $status);
+        }
 
-            $query->where($column, $status->value ?? $status);
+        if ($ratingFilter === '1-2') {
+            $query->whereIn('rating', [1, 2]);
+        } elseif ($ratingFilter !== null && is_numeric($ratingFilter)) {
+            $query->where('rating', (int) $ratingFilter);
         }
 
         $perPage = $perPage > 0 ? min($perPage, 100) : 15;
@@ -62,10 +57,13 @@ class ReviewRepository
     }
 
     /**
-     * Đổi trạng thái đánh giá.
+     * Đổi trạng thái đánh giá (update qua Model để ReviewObserver chạy).
      */
     public function updateStatus(int $id, ReviewStatus $status): Review
     {
-        // TODO: update qua Model để ReviewObserver chạy
+        $review = Review::query()->findOrFail($id);
+        $review->update(['status' => $status]);
+
+        return $review->fresh(['user', 'product']);
     }
 }

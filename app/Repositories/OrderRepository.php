@@ -5,7 +5,9 @@ namespace App\Repositories;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
+use App\Models\OrderItem;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
 
 /**
  * Truy vấn nhóm bảng orders, order_items. Cập nhật qua Model (không dùng DB::table) để Observer chạy.
@@ -17,7 +19,7 @@ class OrderRepository
      */
     public function saveOrder(array $data): Order
     {
-        // TODO: Order::create($data)
+        return Order::query()->create($data);
     }
 
     /**
@@ -25,7 +27,17 @@ class OrderRepository
      */
     public function saveOrderItems(int $orderId, array $items): void
     {
-        // TODO: viết truy vấn
+        foreach ($items as $item) {
+            OrderItem::query()->create([
+                'order_id' => $orderId,
+                'product_variant_id' => $item['product_variant_id'],
+                'product_name_snapshot' => $item['product_name_snapshot'],
+                'size_snapshot' => $item['size_snapshot'],
+                'unit_price_snapshot' => $item['unit_price_snapshot'],
+                'quantity' => $item['quantity'],
+                'subtotal' => $item['subtotal'],
+            ]);
+        }
     }
 
     /**
@@ -33,7 +45,9 @@ class OrderRepository
      */
     public function findById(int $id): ?Order
     {
-        // TODO: Order::with('items')->find($id)
+        return Order::query()
+            ->with(['items.variant.product', 'user'])
+            ->find($id);
     }
 
     /**
@@ -41,7 +55,10 @@ class OrderRepository
      */
     public function updateStatus(int $id, OrderStatus $status): Order
     {
-        // TODO: viết truy vấn
+        $order = Order::query()->findOrFail($id);
+        $order->update(['order_status' => $status]);
+
+        return $order->fresh(['items', 'user']);
     }
 
     /**
@@ -49,7 +66,10 @@ class OrderRepository
      */
     public function updatePaymentStatus(int $id, PaymentStatus $status): Order
     {
-        // TODO: viết truy vấn
+        $order = Order::query()->findOrFail($id);
+        $order->update(['payment_status' => $status]);
+
+        return $order->fresh(['items', 'user']);
     }
 
     /**
@@ -57,76 +77,65 @@ class OrderRepository
      */
     public function hasPurchased(int $userId, int $productId): bool
     {
-        // TODO: viết truy vấn
+        return Order::query()
+            ->where('user_id', $userId)
+            ->where('order_status', OrderStatus::Completed)
+            ->whereExists(function ($query) use ($productId) {
+                $query->selectRaw('1')
+                    ->from('order_items')
+                    ->join('product_variants', 'product_variants.id', '=', 'order_items.product_variant_id')
+                    ->whereColumn('order_items.order_id', 'orders.id')
+                    ->where('product_variants.product_id', $productId);
+            })
+            ->exists();
     }
 
     /**
      * Danh sách đơn: theo user (Customer) hoặc tất cả (Admin), có lọc trạng thái, phân trang.
      */
-    /**
-     * Danh sách đơn: theo user (Customer) hoặc tất cả (Admin), có lọc trạng thái, phân trang.
-     */
-    public function list(?int $userId, array $filters = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    public function list(?int $userId, array $filters = []): LengthAwarePaginator
     {
-        $query = \App\Models\Order::query();
+        $query = Order::query()
+            ->with(['items', 'user'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
 
         if ($userId !== null) {
             $query->where('user_id', $userId);
         }
 
         $status = $filters['status'] ?? $filters['order_status'] ?? null;
-        if (!empty($status)) {
+        if (! empty($status)) {
             $query->where('order_status', $status);
         }
 
-        $paymentStatus = $filters['payment_status'] ?? null;
-        if (!empty($paymentStatus) && \Illuminate\Support\Facades\Schema::hasColumn('orders', 'payment_status')) {
-            $query->where('payment_status', $paymentStatus);
+        if (! empty($filters['payment_status'])) {
+            $query->where('payment_status', $filters['payment_status']);
         }
 
-        $search = trim((string) ($filters['q'] ?? $filters['search'] ?? ''));
-        if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                if (\Illuminate\Support\Facades\Schema::hasColumn('orders', 'order_code')) {
-                    $q->where('order_code', 'like', "%{$search}%");
-                } elseif (\Illuminate\Support\Facades\Schema::hasColumn('orders', 'code')) {
-                    $q->where('code', 'like', "%{$search}%");
-                } else {
-                    $q->where('id', $search);
-                }
-
-                if (\Illuminate\Support\Facades\Schema::hasColumn('orders', 'customer_name')) {
-                    $q->orWhere('customer_name', 'like', "%{$search}%");
-                }
-                if (\Illuminate\Support\Facades\Schema::hasColumn('orders', 'recipient_name')) {
-                    $q->orWhere('recipient_name', 'like', "%{$search}%");
-                }
+        $keyword = trim((string) ($filters['keyword'] ?? $filters['q'] ?? $filters['search'] ?? ''));
+        if ($keyword !== '') {
+            $query->where(function ($q) use ($keyword) {
+                $q->where('order_code', 'like', "%{$keyword}%")
+                    ->orWhere('recipient_name', 'like', "%{$keyword}%")
+                    ->orWhere('recipient_phone', 'like', "%{$keyword}%");
             });
         }
 
         $perPage = (int) ($filters['per_page'] ?? 15);
         $perPage = $perPage > 0 ? min($perPage, 100) : 15;
 
-        return $query->latest('id')->paginate($perPage)->withQueryString();
+        return $query->paginate($perPage)->withQueryString();
     }
 
     /**
-     * Tổng doanh thu (chỉ đơn completed, cần thống nhất trong nhóm).
+     * Tổng doanh thu (chỉ đơn completed).
      */
     public function sumRevenue(): int
     {
-        $query = \App\Models\Order::query()->where(function ($q) {
-            $q->where('order_status', 'completed');
-            if (class_exists(\App\Enums\OrderStatus::class) && defined('\App\Enums\OrderStatus::Completed')) {
-                $q->orWhere('order_status', \App\Enums\OrderStatus::Completed->value);
-            }
-        });
-
-        $column = \Illuminate\Support\Facades\Schema::hasColumn('orders', 'total_amount')
-            ? 'total_amount'
-            : (\Illuminate\Support\Facades\Schema::hasColumn('orders', 'total') ? 'total' : 'total_amount');
-
-        return (int) $query->sum($column);
+        return (int) Order::query()
+            ->where('order_status', OrderStatus::Completed)
+            ->sum('total_amount');
     }
 
     /**
@@ -134,7 +143,7 @@ class OrderRepository
      */
     public function countOrder(): int
     {
-        return (int) \App\Models\Order::query()->count();
+        return (int) Order::query()->count();
     }
 
     /**
@@ -142,7 +151,7 @@ class OrderRepository
      */
     public function countGroupByStatus(): array
     {
-        $rows = \App\Models\Order::query()
+        $rows = Order::query()
             ->selectRaw('order_status, COUNT(*) as total')
             ->groupBy('order_status')
             ->get();
@@ -161,10 +170,11 @@ class OrderRepository
     /**
      * Danh sách đơn hàng gần nhất.
      */
-    public function getRecent(int $limit = 10)
+    public function getRecent(int $limit = 10): Collection
     {
-        return \App\Models\Order::query()
-            ->latest()
+        return Order::query()
+            ->with(['user', 'items'])
+            ->latest('id')
             ->limit($limit)
             ->get();
     }

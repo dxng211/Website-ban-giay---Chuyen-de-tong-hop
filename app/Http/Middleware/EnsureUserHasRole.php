@@ -17,8 +17,14 @@ class EnsureUserHasRole
     {
         $user = $request->user();
 
-        if (!$user) {
-            return redirect()->route('admin.login');
+        if (! $user) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Chưa đăng nhập.'], 401);
+            }
+
+            return $request->is('admin', 'admin/*')
+                ? redirect()->route('admin.login')
+                : redirect()->route('account');
         }
 
         if (empty($roles)) {
@@ -29,11 +35,10 @@ class EnsureUserHasRole
             ? (string) $user->role->value
             : (string) ($user->role ?? '');
 
-        if (!in_array($userRole, $roles, true)) {
-            abort(403, 'Bạn không có quyền truy cập khu vực quản trị.');
+        if (! in_array($userRole, $roles, true)) {
+            abort(403, 'Bạn không có quyền truy cập khu vực này.');
         }
 
         return $next($request);
-    
     }
 }

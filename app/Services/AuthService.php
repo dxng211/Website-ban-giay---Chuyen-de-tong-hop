@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -17,25 +19,21 @@ class AuthService
     ) {}
 
     /**
-     * Đăng ký (UC01). Mật khẩu để Model tự mã hóa nhờ cast 'hashed', KHÔNG gọi Hash::make.
+     * Đăng ký (UC01). Mật khẩu để Model tự mã hóa nhờ cast 'hashed'.
      */
     public function register(array $data, ?string $guestToken = null): User
     {
-        if (User::query()->where('email', $data['email'])->exists()) {
-            throw ValidationException::withMessages([
-                'email' => 'Email này đã được sử dụng.',
+        $user = DB::transaction(function () use ($data) {
+            return User::query()->create([
+                'full_name' => $data['full_name'],
+                'email' => $data['email'],
+                'password' => $data['password'],
+                'phone' => $data['phone'] ?? null,
+                'default_address' => $data['default_address'] ?? null,
+                'role' => Role::Customer,
+                'is_locked' => false,
             ]);
-        }
-
-        $user = User::create([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => $data['password'],
-            'phone' => $data['phone'] ?? null,
-            'address' => $data['address'] ?? null,
-            'role' => Role::Customer,
-            'is_locked' => false,
-        ]);
+        });
 
         Auth::login($user);
 
@@ -49,34 +47,41 @@ class AuthService
     }
 
     /**
-     * Đăng nhập (UC01).
+     * Đăng nhập (UC01). Hỗ trợ cả truyền ($email, $password, $guestToken) hoặc ($credentialsArray, $guestToken).
      */
-    public function login(array $credentials, ?string $guestToken = null, bool $remember = false): User
+    public function login(string|array $emailOrCredentials, string|null $passwordOrToken = null, ?string $guestToken = null, bool $remember = false): User
     {
-        if (!Auth::attempt([
-            'email' => $credentials['email'],
-            'password' => $credentials['password'],
-        ], $remember)) {
+        if (is_array($emailOrCredentials)) {
+            $email = (string) ($emailOrCredentials['email'] ?? '');
+            $password = (string) ($emailOrCredentials['password'] ?? '');
+            $token = $passwordOrToken;
+        } else {
+            $email = $emailOrCredentials;
+            $password = (string) $passwordOrToken;
+            $token = $guestToken;
+        }
+
+        $user = User::query()->where('email', $email)->first();
+
+        if (! $user || ! Hash::check($password, $user->password)) {
             throw ValidationException::withMessages([
-                'email' => 'Email hoặc mật khẩu không chính xác.',
+                'email' => ['Email hoặc mật khẩu không chính xác.'],
             ]);
         }
 
-        /** @var User $user */
-        $user = Auth::user();
-
-        if (!empty($user->is_locked)) {
-            Auth::logout();
+        if ((bool) $user->is_locked) {
             throw ValidationException::withMessages([
-                'email' => 'Tài khoản của bạn đã bị khóa.',
+                'email' => ['Tài khoản đã bị khóa.'],
             ]);
         }
+
+        Auth::login($user, $remember);
 
         if (request()->hasSession()) {
             request()->session()->regenerate();
         }
 
-        $this->cartService->mergeCart($user->id, $guestToken);
+        $this->cartService->mergeCart($user->id, $token);
 
         return $user;
     }

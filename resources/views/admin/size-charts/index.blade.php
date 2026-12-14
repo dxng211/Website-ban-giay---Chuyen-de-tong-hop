@@ -233,6 +233,10 @@
                 </tbody>
             </table>
         </div>
+
+        @if (method_exists($groups ?? null, 'links'))
+            <div class="pagination-box">{{ $groups->withQueryString()->links() }}</div>
+        @endif
     </div>
 </div>
 @endsection

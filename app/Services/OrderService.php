@@ -3,7 +3,9 @@
 namespace App\Services;
 
 use App\Enums\OrderStatus;
+use App\Enums\PaymentMethod;
 use App\Enums\PaymentStatus;
+use App\Enums\Role;
 use App\Exceptions\InsufficientException;
 use App\Exceptions\OrderCantBeCancelledException;
 use App\Exceptions\PaymentException;
@@ -12,10 +14,8 @@ use App\Models\User;
 use App\Repositories\CartRepository;
 use App\Repositories\OrderRepository;
 use App\Repositories\ProductRepository;
-use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 /**
  * Phụ thuộc: OrderRepository, ProductRepository, CartRepository, PaymentService.
@@ -34,49 +34,81 @@ class OrderService
      */
     public function checkout(User $user, array $data): array
     {
-        $paymentMethod = (string) ($data['payment_method'] ?? 'cod');
+        $cart = $this->carts->findByUserOrSession($user->id, null);
 
-        $order = DB::transaction(function () use ($user, $data, $paymentMethod) {
-            $order = $this->orders->saveOrder([
-                'user_id' => $user->id,
-                'order_code' => 'ORD-' . strtoupper(Str::random(8)),
-                'customer_name' => $data['customer_name'] ?? $user->name,
-                'customer_phone' => $data['customer_phone'] ?? $user->phone,
-                'shipping_address' => $data['shipping_address'] ?? $user->address,
-                'note' => $data['note'] ?? null,
-                'payment_method' => $paymentMethod,
-                'order_status' => OrderStatus::Pending,
-                'payment_status' => PaymentStatus::Unpaid,
-            ]);
+        if (! $cart || $cart->items->isEmpty()) {
+            throw new InsufficientException('Giỏ hàng của bạn đang trống.');
+        }
 
-            $items = $data['items'] ?? [];
-            $this->orders->saveOrderItems((int) $order->id, $items);
+        $paymentMethod = $data['payment_method'] instanceof PaymentMethod
+            ? $data['payment_method']
+            : PaymentMethod::from((string) $data['payment_method']);
 
-            foreach ($items as $item) {
-                $variantId = (int) ($item['product_variant_id'] ?? $item['variant_id'] ?? 0);
-                $qty = (int) ($item['quantity'] ?? 0);
-                if ($this->products->deductStock($variantId, $qty) === false) {
-                    throw new InsufficientException("Sản phẩm biến thể #{$variantId} không đủ tồn kho.");
+        $order = DB::transaction(function () use ($user, $data, $cart, $paymentMethod) {
+            $itemsPayload = [];
+            $totalAmount = 0;
+
+            foreach ($cart->items as $cartItem) {
+                $variant = $cartItem->variant;
+                $product = $variant?->product;
+
+                if (! $variant || ! $product || ! $product->is_active) {
+                    throw new InsufficientException('Một sản phẩm trong giỏ hàng hiện không còn khả dụng.');
                 }
+
+                $qty = (int) $cartItem->quantity;
+                $this->products->deductStock((int) $variant->id, $qty);
+
+                $hasDiscount = $product->sale_price && $product->sale_price > 0 && $product->sale_price < $product->base_price;
+                $unitPrice = (int) ($hasDiscount ? $product->sale_price : $product->base_price);
+                $subtotal = $unitPrice * $qty;
+                $totalAmount += $subtotal;
+
+                $itemsPayload[] = [
+                    'product_variant_id' => (int) $variant->id,
+                    'product_name_snapshot' => $product->name,
+                    'size_snapshot' => $variant->size,
+                    'unit_price_snapshot' => $unitPrice,
+                    'quantity' => $qty,
+                    'subtotal' => $subtotal,
+                ];
             }
 
-            $this->carts->clearCart($user->id, $data['session_token'] ?? null);
+            $savedOrder = $this->orders->saveOrder([
+                'order_code' => $this->generateUniqueOrderCode(),
+                'user_id' => $user->id,
+                'recipient_name' => $data['recipient_name'],
+                'recipient_phone' => $data['recipient_phone'],
+                'shipping_address' => $data['shipping_address'],
+                'payment_method' => $paymentMethod,
+                'payment_status' => PaymentStatus::Unpaid,
+                'order_status' => OrderStatus::Pending,
+                'total_amount' => $totalAmount,
+                'note' => $data['note'] ?? null,
+            ]);
 
-            return $order;
+            $this->orders->saveOrderItems($savedOrder->id, $itemsPayload);
+            $this->carts->clearCart($user->id);
+
+            return $savedOrder;
         });
 
         $qrUrl = null;
-        if (in_array(strtolower($paymentMethod), ['bank', 'banking', 'transfer', 'vietqr', 'qr'], true)) {
+        $qrError = null;
+
+        if ($paymentMethod === PaymentMethod::BankTransfer) {
             try {
                 $qrUrl = $this->paymentService->getQr($order);
-            } catch (PaymentException) {
+            } catch (PaymentException $e) {
                 $qrUrl = null;
+                $qrError = $e->getMessage();
             }
         }
 
         return [
-            'order' => $order,
+            'order' => $order->load('items'),
             'qrCodeUrl' => $qrUrl,
+            'qrError' => $qrError,
         ];
     }
 
@@ -85,12 +117,9 @@ class OrderService
      */
     public function list(User $actor, array $filters = []): LengthAwarePaginator
     {
-        $isAdmin = method_exists($actor, 'isAdmin') ? $actor->isAdmin() : (($actor->role ?? null) === 'admin');
-        if (!$isAdmin) {
-            $filters['user_id'] = $actor->id;
-        }
+        $userId = $this->isAdmin($actor) ? null : $actor->id;
 
-        return $this->orders->list(isset($filters['user_id']) ? (int) $filters['user_id'] : null);
+        return $this->orders->list($userId, $filters);
     }
 
     /**
@@ -99,10 +128,13 @@ class OrderService
     public function getById(int $id, User $actor): Order
     {
         $order = $this->orders->findById($id);
-        $isAdmin = method_exists($actor, 'isAdmin') ? $actor->isAdmin() : (($actor->role ?? null) === 'admin');
 
-        if (!$isAdmin && (int) $order->user_id !== (int) $actor->id) {
-            throw new AuthorizationException('Bạn không có quyền xem đơn hàng này.');
+        if (! $order) {
+            abort(404, 'Không tìm thấy đơn hàng.');
+        }
+
+        if (! $this->isAdmin($actor) && (int) $order->user_id !== (int) $actor->id) {
+            abort(403, 'Bạn không có quyền xem đơn hàng này.');
         }
 
         return $order;
@@ -113,23 +145,24 @@ class OrderService
      */
     public function updateStatus(int $id, OrderStatus $status): Order
     {
-        return DB::transaction(function () use ($id, $status) {
-            $order = $this->orders->findById($id);
-            $current = $order->order_status;
+        $order = $this->orders->findById($id);
 
-            if ($current instanceof OrderStatus && method_exists($current, 'canTransitionTo')) {
-                if (!$current->canTransitionTo($status)) {
-                    throw new OrderCantBeCancelledException('Không thể chuyển trạng thái đơn hàng này.');
-                }
-            }
+        if (! $order) {
+            abort(404, 'Không tìm thấy đơn hàng.');
+        }
 
-            $updated = $this->orders->updateStatus($id, $status);
+        if (! $order->order_status->canTransitionTo($status)) {
+            throw new OrderCantBeCancelledException(
+                "Không thể chuyển trạng thái đơn từ \"{$order->order_status->label()}\" sang \"{$status->label()}\"."
+            );
+        }
 
-            if ($status === OrderStatus::Cancelled && $current !== OrderStatus::Cancelled) {
-                foreach ($order->items ?? [] as $item) {
-                    $variantId = (int) ($item->product_variant_id ?? $item->variant_id ?? 0);
-                    $qty = (int) ($item->quantity ?? 0);
-                    $this->products->restoreStock($variantId, $qty);
+        return DB::transaction(function () use ($order, $status) {
+            $updated = $this->orders->updateStatus($order->id, $status);
+
+            if ($status === OrderStatus::Cancelled) {
+                foreach ($order->items as $item) {
+                    $this->products->restoreStock((int) $item->product_variant_id, (int) $item->quantity);
                 }
             }
 
@@ -142,30 +175,59 @@ class OrderService
      */
     public function cancel(int $id, User $actor): Order
     {
-        return DB::transaction(function () use ($id, $actor) {
-            $order = $this->getById($id, $actor);
-            $isAdmin = method_exists($actor, 'isAdmin') ? $actor->isAdmin() : (($actor->role ?? null) === 'admin');
-            $current = $order->order_status;
+        $order = $this->orders->findById($id);
 
-            $allowed = $isAdmin
-                ? [OrderStatus::Pending, OrderStatus::Shipping]
-                : [OrderStatus::Pending];
+        if (! $order) {
+            abort(404, 'Không tìm thấy đơn hàng.');
+        }
 
-            if (!in_array($current, $allowed, true)) {
-                throw new OrderCantBeCancelledException('Đơn hàng hiện tại không thể hủy.');
+        $isAdmin = $this->isAdmin($actor);
+
+        if (! $isAdmin) {
+            if ((int) $order->user_id !== (int) $actor->id) {
+                abort(403, 'Bạn không có quyền hủy đơn hàng này.');
             }
 
-            $updated = $this->orders->updateStatus($id, OrderStatus::Cancelled);
+            if (! $order->canBeCancelledByCustomer()) {
+                throw new OrderCantBeCancelledException(
+                    'Chỉ có thể hủy đơn hàng đang ở trạng thái Chờ xử lý. Với đơn đang giao, vui lòng liên hệ cửa hàng.'
+                );
+            }
+        } elseif (! $order->order_status->canTransitionTo(OrderStatus::Cancelled)) {
+            throw new OrderCantBeCancelledException(
+                "Không thể hủy đơn hàng đang ở trạng thái \"{$order->order_status->label()}\"."
+            );
+        }
 
-            if ($current !== OrderStatus::Cancelled) {
-                foreach ($order->items ?? [] as $item) {
-                    $variantId = (int) ($item->product_variant_id ?? $item->variant_id ?? 0);
-                    $qty = (int) ($item->quantity ?? 0);
-                    $this->products->restoreStock($variantId, $qty);
-                }
+        return DB::transaction(function () use ($order) {
+            $cancelledOrder = $this->orders->updateStatus($order->id, OrderStatus::Cancelled);
+
+            foreach ($order->items as $item) {
+                $this->products->restoreStock((int) $item->product_variant_id, (int) $item->quantity);
             }
 
-            return $updated;
+            return $cancelledOrder;
         });
+    }
+
+    private function generateUniqueOrderCode(): string
+    {
+        $baseCode = 'HUCE' . now('Asia/Ho_Chi_Minh')->format('dmyHis');
+        $code = $baseCode;
+        $suffix = 1;
+
+        while (Order::query()->where('order_code', $code)->exists()) {
+            $code = $baseCode . $suffix;
+            $suffix++;
+        }
+
+        return $code;
+    }
+
+    private function isAdmin(User $user): bool
+    {
+        $role = is_object($user->role) ? $user->role->value : (string) $user->role;
+
+        return $role === Role::Admin->value;
     }
 }

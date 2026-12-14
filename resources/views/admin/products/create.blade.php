@@ -98,7 +98,6 @@
                     </label>
                 @endfor
             </div>
-            <p class="hint" style="margin-top:6px">Ảnh chính (lớn nhất) có sort_order = 0; các ảnh nhỏ là ảnh phụ.</p>
         </div>
 
         <div class="fg">
@@ -125,7 +124,6 @@
 
             <div id="nsz" style="display:none">
                 <input type="number" name="stock_quantity" min="0" value="{{ old('stock_quantity', 0) }}" id="nq" placeholder="Tồn kho">
-                <p class="hint" style="margin-top:4px">Không có size: hệ thống lưu 1 biến thể size "Mặc định" với số lượng tồn kho ở trên.</p>
             </div>
         </div>
 
@@ -133,7 +131,7 @@
             <label style="font-weight:normal;cursor:pointer">
                 <input type="hidden" name="is_active" value="0">
                 <input type="checkbox" name="is_active" value="1" {{ old('is_active', '1') ? 'checked' : '' }} style="width:auto;margin-right:6px">
-                Đang hiển thị (is_active)
+                Đang hiển thị
             </label>
         </div>
 

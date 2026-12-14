@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\OrderStatus;
 use App\Exceptions\InsufficientException;
 use App\Exceptions\OrderCantBeCancelledException;
 use App\Http\Requests\CheckoutRequest;
 use App\Http\Requests\UpdateOrderStatusRequest;
+use App\Services\CartService;
 use App\Services\OrderService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
@@ -15,59 +17,100 @@ use Illuminate\Support\Facades\Auth;
 
 class OrderController extends Controller
 {
-
     public function __construct(
         private readonly OrderService $orderService,
     ) {}
 
-    
+    /**
+     * GET /checkout
+     */
     public function showCheckout(): View|RedirectResponse
     {
-        $cartData = $this->orderService->getCheckoutData(Auth::user());
+        $user = Auth::user();
+        $cart = app(CartService::class)->getMine($user->id, null);
 
-        if (empty($cartData['items']) || count($cartData['items']) === 0) {
-            return redirect()->route('cart.index')->with('error', 'Giỏ hàng đang trống.');
+        if (! $cart || $cart->items->isEmpty()) {
+            return redirect()->route('cart.index')
+                ->with('warning', 'Giỏ hàng của bạn đang trống, vui lòng chọn sản phẩm trước khi thanh toán.');
         }
 
-        return view('checkout.index', array_merge($cartData, [
-            'user' => Auth::user(),
-        ]));
+        return view('checkout.index', [
+            'user' => $user,
+            'cart' => $cart,
+        ]);
     }
 
-    public function checkout(CheckoutRequest $request): JsonResponse
+    /**
+     * POST /checkout (Seq04)
+     */
+    public function checkout(CheckoutRequest $request): RedirectResponse|JsonResponse
     {
         try {
             $result = $this->orderService->checkout(Auth::user(), $request->validated());
-
-            $order = is_array($result) ? ($result['order'] ?? null) : $result;
-            $qrCodeUrl = is_array($result) ? ($result['qr_code_url'] ?? $result['qrCodeUrl'] ?? null) : ($result->qr_code_url ?? null);
-            $qrError = is_array($result) ? ($result['qr_error'] ?? $result['qrError'] ?? null) : null;
-
-            return response()->json([
-                'message'      => 'Đặt hàng thành công.',
-                'order_id'     => $order->id ?? null,
-                'order_code'   => $order->code ?? ($order->id ?? null),
-                'qr_code_url'  => $qrCodeUrl,
-                'qr_error'     => $qrError,
-                'redirect_url' => route('account.index'),
-            ], 201);
         } catch (InsufficientException $e) {
-            return response()->json([
-                'message'      => $e->getMessage() ?: 'Sản phẩm hoặc size không đủ tồn kho.',
-                'redirect_url' => route('cart.index'),
-            ], 422);
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => $e->getMessage(),
+                    'redirect' => route('cart.index'),
+                ], 422);
+            }
+
+            return redirect()->route('cart.index')->with('error', $e->getMessage());
         }
+
+        /** @var \App\Models\Order $order */
+        $order = $result['order'];
+        $paymentValue = is_object($order->payment_method) ? $order->payment_method->value : $order->payment_method;
+
+        if ($paymentValue === 'cod') {
+            $successMsg = "Đặt hàng thành công! Mã đơn hàng của bạn là {$order->order_code}.";
+
+            if ($request->expectsJson()) {
+                session()->flash('success', $successMsg);
+
+                return response()->json([
+                    'message' => $successMsg,
+                    'order_code' => $order->order_code,
+                    'payment_method' => 'cod',
+                    'redirect' => route('account'),
+                ]);
+            }
+
+            return redirect()->route('account')->with('success', $successMsg);
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Đặt hàng thành công! Vui lòng quét mã VietQR để hoàn tất thanh toán.',
+                'order_code' => $order->order_code,
+                'total_amount' => $order->total_amount,
+                'payment_method' => 'bank_transfer',
+                'qr_code_url' => $result['qrCodeUrl'],
+                'qr_error' => $result['qrError'],
+                'account_url' => route('account'),
+            ]);
+        }
+
+        return redirect()->route('account')->with('success', "Đặt hàng thành công! Mã đơn: {$order->order_code}.");
     }
 
+    /**
+     * GET /orders, /admin/orders
+     */
     public function list(Request $request): View
     {
-        $filters = $request->only(['status', 'q']);
+        $filters = array_merge(
+            $request->only(['status', 'keyword', 'q']),
+            ['per_page' => 10]
+        );
         $orders = $this->orderService->list(Auth::user(), $filters);
 
         return view('admin.orders.index', compact('orders', 'filters'));
     }
 
-
+    /**
+     * GET /orders/{id}, /admin/orders/{id}
+     */
     public function getById(int $id): View
     {
         $order = $this->orderService->getById($id, Auth::user());
@@ -75,35 +118,58 @@ class OrderController extends Controller
         return view('admin.orders.show', compact('order'));
     }
 
-
+    /**
+     * PATCH /admin/orders/{id}/status (UC10)
+     */
     public function updateStatus(UpdateOrderStatusRequest $request, int $id): RedirectResponse|JsonResponse
     {
-        $status = $request->validated()['status'];
-        $order = $this->orderService->updateStatus($id, $status);
-
-        if ($request->ajax() || $request->wantsJson()) {
-            return response()->json(['message' => 'Cập nhật trạng thái thành công.', 'data' => $order]);
-        }
-
-        return back()->with('success', 'Cập nhật trạng thái đơn hàng thành công.');
-    }
-
-    public function cancel(Request $request, int $id): RedirectResponse|JsonResponse
-    {
         try {
-            $order = $this->orderService->cancel($id, Auth::user());
-
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json(['message' => 'Hủy đơn hàng thành công.', 'data' => $order]);
-            }
-
-            return back()->with('success', 'Hủy đơn hàng thành công và đã hoàn tồn kho.');
+            $rawStatus = $request->validated('order_status')
+                ?? $request->validated('status')
+                ?? $request->input('order_status')
+                ?? $request->input('status');
+            $newStatus = $rawStatus instanceof OrderStatus ? $rawStatus : OrderStatus::from((string) $rawStatus);
+            $order = $this->orderService->updateStatus($id, $newStatus);
         } catch (OrderCantBeCancelledException $e) {
-            if ($request->ajax() || $request->wantsJson()) {
+            if ($request->ajax() || $request->expectsJson()) {
                 return response()->json(['message' => $e->getMessage()], 422);
             }
 
             return back()->with('error', $e->getMessage());
         }
+
+        if ($request->ajax() || $request->expectsJson()) {
+            return response()->json([
+                'message' => 'Cập nhật trạng thái đơn hàng thành công.',
+                'order' => $order,
+                'data' => $order,
+            ]);
+        }
+
+        return back()->with('success', 'Cập nhật trạng thái đơn hàng thành công.');
+    }
+
+    /**
+     * POST /orders/{id}/cancel, /admin/orders/{id}/cancel (Seq05)
+     */
+    public function cancel(Request $request, int $id): RedirectResponse|JsonResponse
+    {
+        try {
+            $order = $this->orderService->cancel($id, Auth::user());
+        } catch (OrderCantBeCancelledException $e) {
+            if ($request->ajax() || $request->expectsJson()) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
+
+            return back()->with('error', $e->getMessage());
+        }
+
+        $msg = "Đã hủy đơn hàng {$order->order_code} và hoàn lại tồn kho.";
+
+        if ($request->ajax() || $request->expectsJson()) {
+            return response()->json(['message' => $msg, 'data' => $order]);
+        }
+
+        return back()->with('success', $msg);
     }
 }
