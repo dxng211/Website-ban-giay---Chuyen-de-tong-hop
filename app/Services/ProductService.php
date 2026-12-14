@@ -248,8 +248,14 @@ class ProductService
 
     private function deleteImage(?string $path): void
     {
-        if ($path && ! str_starts_with($path, 'http') && Storage::disk('public')->exists($path)) {
-            Storage::disk('public')->delete($path);
+        if (! $path || str_starts_with($path, 'http')) {
+            return;
+        }
+
+        $diskPath = ltrim(preg_replace('/^storage\//', '', $path), '/');
+
+        if ($diskPath !== '' && Storage::disk('public')->exists($diskPath)) {
+            Storage::disk('public')->delete($diskPath);
         }
     }
 }
