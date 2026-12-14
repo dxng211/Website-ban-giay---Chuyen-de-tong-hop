@@ -1,116 +1,66 @@
-<!-- <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
-
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
-
-## About Laravel
-
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
-
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-## Laravel Sponsors
-
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
-
-### Premium Partners
-
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT). -->
-
 # Huce Store - Website bán giày
 
-Đồ án Chuyên đề tổng hợp. Laravel (monolith, kiến trúc 3 tầng Controller - Service - Repository/Model),
-MySQL, Blade + TailwindCSS, chatbot tư vấn size bằng Google Gemini, mã QR chuyển khoản VietQR.
+Đồ án Chuyên đề tổng hợp — Đại học Xây dựng Hà Nội (HUCE).  
+Hệ thống thương mại điện tử bán giày xây dựng trên **Laravel** (kiến trúc 3 tầng Controller – Service – Repository/Model), cơ sở dữ liệu **MySQL/MariaDB**, giao diện **Blade + CSS/JavaScript**, tích hợp chatbot tư vấn chọn size bằng **Google Gemini API** và thanh toán chuyển khoản **VietQR**.
 
-## Yêu cầu
+- **Link Demo trực tuyến:** *(Cập nhật sau khi deploy)*
+- **Thành viên thực hiện:** Nhóm 2 thành viên
+
+## Yêu cầu môi trường
 - PHP 8.2 trở lên, Composer
-- MySQL 8 hoặc MariaDB (XAMPP, Laragon...)
-- Node.js 18 trở lên (nếu giao diện dùng Vite)
+- MySQL 8.0 hoặc MariaDB 10.4+ (XAMPP, Laragon...)
+- Node.js 18 trở lên (nếu biên dịch tài nguyên qua Vite)
 
-## Cài đặt
+## Hướng dẫn cài đặt & chạy cục bộ
 ```bash
 git clone <địa-chỉ-repo>
 cd Website-ban-giay---Chuyen-de-tong-hop
 
 composer install
-cp .env.example .env          # CMD (Windows): copy .env.example .env
+cp .env.example .env          # Windows CMD: copy .env.example .env
 php artisan key:generate
 
-# Tạo sẵn CSDL rỗng tên "shoe_store" trong MySQL, rồi chỉnh DB_* trong .env nếu khác
-php artisan migrate --seed    # tạo bảng + dữ liệu mẫu
-php artisan storage:link      # liên kết thư mục ảnh sản phẩm
+# Tạo sẵn CSDL rỗng tên "shoe_store" trong MySQL, sau đó cập nhật thông số DB_* trong .env
+php artisan migrate --seed    # Khởi tạo bảng và dữ liệu mẫu
+php artisan storage:link      # Tạo liên kết thư mục lưu trữ ảnh sản phẩm
 
-npm install && npm run dev    # nếu dùng Vite (hoặc npm run build)
-php artisan serve             # mở http://localhost:8000
+php artisan serve             # Truy cập http://127.0.0.1:8000
 ```
-Xóa và tạo lại toàn bộ dữ liệu: `php artisan migrate:fresh --seed`.
+Làm mới lại toàn bộ dữ liệu mẫu: `php artisan migrate:fresh --seed`.
 
-## Tài khoản mẫu (chỉ dùng khi phát triển)
+## Chạy kiểm thử tự động (Unit & Feature Test)
+Dự án sử dụng SQLite `:memory:` cấu hình sẵn trong `phpunit.xml` để chạy test độc lập, không ảnh hưởng dữ liệu thật:
+```bash
+php artisan test
+```
+
+## Tài khoản mẫu (Môi trường phát triển)
 | Vai trò | Email | Mật khẩu |
-|---|---|---|
-| Admin | admin@hucestore.com | Admin@123 |
-| Khách hàng | khach1@example.com | Customer@123 |
-| Khách hàng | khach2@example.com | Customer@123 |
-| Bị khóa (để thử luồng khóa tài khoản) | khoa@example.com | Customer@123 |
+| :--- | :--- | :--- |
+| Admin | `admin@hucestore.com` | `Admin@123` |
+| Khách hàng | `khach1@example.com` | `Customer@123` |
+| Khách hàng | `khach2@example.com` | `Customer@123` |
+| Tài khoản bị khóa (test luồng khóa) | `khoa@example.com` | `Customer@123` |
 
-## Cấu hình khóa dịch vụ ngoài
-Điền vào file `.env` của riêng bạn (không commit): `GEMINI_API_KEY`, `GEMINI_MODEL`,
-`VIETQR_BANK_ID`, `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME`, `VIETQR_TEMPLATE`.
-Chưa có khóa thì các chức năng khác vẫn chạy bình thường.
+## Cấu hình dịch vụ ngoài
+Bổ sung các khóa cấu hình vào file `.env` cá nhân (không commit lên Git):
+- **Google Gemini AI:** `GEMINI_API_KEY`, `GEMINI_MODEL`
+- **Thanh toán VietQR:** `VIETQR_BANK_ID`, `VIETQR_ACCOUNT_NO`, `VIETQR_ACCOUNT_NAME`, `VIETQR_TEMPLATE`
 
-## Cấu trúc code
-```
-app/Http/Controllers   Tầng Controller (nhận request, gọi Service)
-app/Services           Tầng Service (nghiệp vụ); Services/Clients: Gemini, VietQR
-app/Repositories       Tầng Repository (truy vấn phức tạp: Product, Cart, Order, Review)
-app/Models, app/Enums  Model Eloquent, Enum
-routes/web.php         Route khách hàng; routes/admin.php: route quản trị (/admin)
+## Cấu trúc thư mục chính
+```text
+app/Http/Controllers   Tầng Controller (tiếp nhận request, điều hướng sang Service)
+app/Services           Tầng Service (xử lý nghiệp vụ); Services/Clients: Gemini, VietQR
+app/Repositories       Tầng Repository (truy vấn dữ liệu: Product, Cart, Order, Review)
+app/Models, app/Enums  Eloquent Model và Enum phân quyền/trạng thái
+routes/web.php         Định tuyến giao diện khách hàng
+routes/admin.php       Định tuyến trang quản trị (/admin)
+tests/Unit             Kiểm thử đơn vị cô lập tầng Service (Mockery)
+tests/Feature          Kiểm thử tích hợp luồng HTTP, RBAC, Checkout và Chatbot
 ```
 
 ## Quy ước làm việc nhóm
-- Không commit trực tiếp lên `main`: tạo nhánh theo module (`feature/cart`, `feature/order-payment`...), mở Pull Request cho người còn lại xem.
-- Trước mỗi buổi code: `git pull origin main`.
-- Cần thêm hoặc sửa cột: **tạo migration mới** (`php artisan make:migration ...`), không sửa migration đã push.
-- Không commit file `.env` và thư mục `vendor/`, `node_modules/`.
-- Tên hàm trong Controller, Service, Repository đã khai báo sẵn theo Class Diagram, hãy code vào đúng hàm đó.
+- Không commit trực tiếp lên `main`; tách nhánh theo chức năng (`feature/...`) và tạo Pull Request trước khi merge.
+- Cập nhật code mới nhất trước khi làm việc: `git pull origin main`.
+- Mọi thay đổi cấu trúc bảng phải tạo file migration mới (`php artisan make:migration ...`), không sửa các migration đã đẩy lên `main`.
+- Tuyệt đối không commit file `.env` và các thư mục `vendor/`, `node_modules/`.
