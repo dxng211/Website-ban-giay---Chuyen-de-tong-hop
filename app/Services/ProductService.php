@@ -241,7 +241,9 @@ class ProductService
             return is_string($file) && $file !== '' ? $file : null;
         }
 
-        return $file->store('products', 'public');
+        $storedPath = $file->store('products', 'public');
+
+        return $storedPath ? 'storage/' . $storedPath : null;
     }
 
     private function deleteImage(?string $path): void
