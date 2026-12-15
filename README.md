@@ -4,7 +4,7 @@
 Đồ án Chuyên đề tổng hợp — Đại học Xây dựng Hà Nội (HUCE).  
 Hệ thống thương mại điện tử bán giày xây dựng trên **Laravel** (kiến trúc 3 tầng Controller – Service – Repository/Model), cơ sở dữ liệu **MySQL/MariaDB**, giao diện **Blade + CSS/JavaScript**, tích hợp chatbot tư vấn chọn size bằng **Google Gemini API** và thanh toán chuyển khoản **VietQR**.
 
-- **Link Demo trực tuyến:** *(Cập nhật sau khi deploy)*
+- **Link Demo trực tuyến:** *https://hucestore.onrender.com*
 - **Thành viên thực hiện:** Nhóm 2 thành viên
 
 ## Yêu cầu môi trường
