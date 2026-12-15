@@ -14,7 +14,7 @@ Hệ thống thương mại điện tử bán giày xây dựng trên **Laravel*
 
 ## Hướng dẫn cài đặt & chạy cục bộ
 ```bash
-git clone <địa-chỉ-repo>
+git clone https://github.com/dxng211/Website-ban-giay---Chuyen-de-tong-hop.git
 cd Website-ban-giay---Chuyen-de-tong-hop
 
 composer install
