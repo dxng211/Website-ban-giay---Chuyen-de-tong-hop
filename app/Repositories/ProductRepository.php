@@ -372,7 +372,10 @@ class ProductRepository
         return Product::query()
             ->where('is_active', true)
             ->withSum('variants as variants_sum_stock_quantity', 'stock_quantity')
-            ->havingRaw('COALESCE(variants_sum_stock_quantity, 0) < ?', [$threshold])
+            ->whereRaw(
+                'COALESCE((SELECT SUM(stock_quantity) FROM product_variants WHERE product_variants.product_id = products.id), 0) < ?',
+                [$threshold]
+            )
             ->get();
     }
 
