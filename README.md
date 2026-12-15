@@ -1,3 +1,4 @@
+![CI Status](https://github.com/dxng211/Website-ban-giay---Chuyen-de-tong-hop/actions/workflows/ci.yml/badge.svg)
 # Huce Store - Website bán giày
 
 Đồ án Chuyên đề tổng hợp — Đại học Xây dựng Hà Nội (HUCE).  
